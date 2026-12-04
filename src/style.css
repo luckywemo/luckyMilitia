@@ -328,12 +328,12 @@
       #introBanner{position:absolute;left:50%;top:26%;transform:translate(-50%,-50%);text-align:center;opacity:0;pointer-events:none;width:100%;}
       #introBanner .ibMode{font-size:clamp(30px,6.5vw,54px);font-weight:900;letter-spacing:.1em;color:#fff;text-shadow:0 4px 22px rgba(0,0,0,.7),0 0 40px rgba(0,166,255,.5);}
       #introBanner .ibSub{font-size:13px;letter-spacing:.34em;font-weight:900;color:var(--accent);text-shadow:0 2px 8px #000;margin-top:4px;}
-      #introBanner.show{animation:introB 2.1s ease-out forwards;}
+      #introBanner.show{animation:introB 1.7s ease-out forwards;}
       @keyframes introB{0%{opacity:0;transform:translate(-50%,-50%) scale(1.12);}14%{opacity:1;transform:translate(-50%,-50%) scale(1);}78%{opacity:1;}100%{opacity:0;transform:translate(-50%,-56%) scale(.99);}}
       #streakBanner{position:absolute;left:50%;top:19%;transform:translate(-50%,-14px);text-align:center;opacity:0;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(4,20,36,.85) 18%,rgba(4,20,36,.85) 82%,transparent);padding:10px 44px;}
       #streakBanner .sbT{font-size:clamp(19px,3.6vw,27px);font-weight:900;letter-spacing:.16em;color:#fff;}
       #streakBanner .sbS{font-size:11px;letter-spacing:.3em;font-weight:900;color:var(--accent);}
-      #streakBanner.show{animation:sbIn 2s ease-out forwards;}
+      #streakBanner.show{animation:sbIn 1.6s ease-out forwards;}
       @keyframes sbIn{0%{opacity:0;transform:translate(-50%,-14px);}12%{opacity:1;transform:translate(-50%,0);}80%{opacity:1;}100%{opacity:0;transform:translate(-50%,-8px);}}
       #deathOverlay{position:fixed;inset:0;z-index:9;display:none;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(ellipse at center,rgba(60,4,0,.18) 40%,rgba(60,4,0,.55) 100%);}
       #deathCard{text-align:center;animation:cardIn .3s ease-out;}
@@ -465,8 +465,8 @@
       #spawnObj .soLbl{font-size:10px;letter-spacing:.32em;font-weight:900;color:var(--accent);}
       #spawnObj .soMain{font-size:clamp(19px,3.4vw,26px);font-weight:900;line-height:1.2;margin:3px 0 2px;}
       #spawnObj .soSub{font-size:12px;color:var(--dim);font-weight:700;line-height:1.45;}
-      #spawnObj.show{animation:spawnObjIn 5s ease-out forwards;}
-      @keyframes spawnObjIn{0%{opacity:0;transform:translate(-50%,-8px);}7%{opacity:1;transform:translate(-50%,0);}84%{opacity:1;}100%{opacity:0;transform:translate(-50%,-5px);}}
+      #spawnObj.show{animation:spawnObjIn 3s ease-out forwards;}
+      @keyframes spawnObjIn{0%{opacity:0;transform:translate(-50%,-8px);}9%{opacity:1;transform:translate(-50%,0);}72%{opacity:1;}100%{opacity:0;transform:translate(-50%,-5px);}}
       #countdown small{display:block;font-size:13px;letter-spacing:.3em;color:var(--accent);margin-top:6px;text-shadow:0 2px 8px #000;}
       @media (max-width:1020px){
         .lobbyGrid{grid-template-columns:260px minmax(0,1fr);}
@@ -1433,3 +1433,216 @@
       .lobbyNav button:focus-visible,.pickRow button:focus-visible,.optGrid button:focus-visible,.bigBtn:focus-visible,.featCard:focus-visible{
         outline:2px solid var(--accent);outline-offset:1px;}
       @media (max-width:900px){ .deployHint{display:none;} .lfChips{gap:4px;} .lfChip{font-size:9px;padding:2px 6px;} }
+
+      /* ================= v23 — FORTNITE-STYLE RESKIN =================
+         Chunky rounded tiles, heavy italic display type, yellow CTA button,
+         violet-blue night backdrop — the standard BR-lobby look. */
+      :root{ --fnY:#ffd21f; --fnYd:#f0b400; --fnInk:#33270a; }
+
+      /* — undo the angular MW chrome: this skin is ROUNDED — */
+      .plate,.lobbyPanel,.feedItem,.kfItem,.streakBtn,.domPt,.scTag,.briefObj,.briefMeta div,
+      #interactPrompt,#lockHint,#scoreCard,.ecGrade,.ecXp,.careerPanel,.loadHeads span,#nadeWarn,
+      .lobbyOperator,.pickRow button,.modePills span,.chalPanel,.chalRow .chProg,.xpTrack,
+      #healthBarWrap,#armorPips i,.scRow .scHp,#deathBarWrap,#loadTrack,#buyMenu,#buyMenu .bmItem,
+      .card,.introCard,.acctCard,.lastMatch,.mapCard,.rosterTeam,.featCard,.skinSw,.soonBtn,
+      #mapPick button,.optGrid button,.pmRow button,.opGrid button,.minimap,#minimap,.lbSlot,
+      .controlsMini div,.radioBox,#radioSkip,.tutCard,.stat,#tutRewards span,#endRewards span,
+      .pmHead,#pmOverlay,.chalRow,.guideBtns button,.miniBtn,#acctChip,.xBtn,.socBtn,.authCard,
+      .popChip,.opFace,.controlsGrid div{
+        clip-path:none!important;}
+      .lobbyPanel::before,.lobbyPanel::after{display:none;}
+      .plate{border-radius:12px!important;background:rgba(13,10,36,.60);border-color:rgba(255,255,255,.15);}
+      .lobbyPanel,.card,.introCard,.acctCard,#scoreCard,.authCard{border-radius:16px!important;}
+      .feedItem,.kfItem,.loadHeads span,.scTag,.modePills span,#tutRewards span,#endRewards span,
+      #nadeBox,#stunBox,#modeTag,#pmTimer,#interactPrompt,#lockHint,#nadeWarn,.lfChip,.radioBox,
+      #radioSkip,.lobbyOperator,.stunBox{border-radius:99px!important;}
+      .kfItem{border-right-width:1px!important;border-right-style:solid;}
+      .feedItem,.kfItem{background:rgba(8,6,24,.78);}
+      .feedItem{padding:4px 12px;}
+      .kfItem{padding:4px 12px;}
+      .streakBtn,.briefObj,.ecGrade,.ecXp,.chalPanel,.lastMatch,.mapCard,.rosterTeam,.lbSlot,
+      .pickRow button,.optGrid button,.pmRow button,.opGrid button,.soonBtn,.chalRow,
+      .buyMenu .bmItem,#buyMenu .bmItem,.controlsMini div,.briefMeta div,.stat,.miniBtn,
+      .guideBtns button,.skinSw,.xBtn,.socBtn,.popChip,.featCard{border-radius:12px!important;}
+      #healthBarWrap,.xpTrack,.chalRow .chProg,.scRow .scHp,#deathBarWrap,#loadTrack,.tutTrack,
+      #reloadBar,.xpMini{border-radius:99px!important;}
+      #healthBar,#loadFill,.xpMini i,#tutFill{border-radius:99px;}
+      #armorPips i,.ldSlats i,.scRow{border-radius:5px!important;}
+      #buyMenu,.pmScroll .pmRow button{border-radius:14px;}
+      #minimap{border-radius:12px!important;}
+      .opStage{border-radius:16px;}
+      .lobbyOperator .avatar,.opFace{border-radius:50%!important;}
+      .lobbyNav button{border-radius:99px;}
+      .lobbyNav button.on{background:rgba(255,210,31,.16);border-color:rgba(255,210,31,.60);color:#ffe95c;}
+      .popChip{border-radius:12px;}
+      .input,#guestName,#xHandle,#xName,.acctCard input[type=text],.authCard input[type=text],
+      .xHandleWrap{border-radius:10px;}
+
+      /* — display type: heavy condensed italic, the BR-lobby voice — */
+      .card h1,.introBody h2,.lobbyLogo,.bootTitle,.bvMap,.boGoal,#scoreCard h2,#loadCard h2,
+      .dcName,.ibMode,.sbT,.bootBrandName,.authTitle,#timer,#healthNum,#ammoNum,#scoreNum,
+      .teamScore,.kcPts,.bigBtn,.lmVerdict,#pmNum,#endTitle{
+        font-family:var(--mwf);font-stretch:condensed;font-style:italic;letter-spacing:.01em;}
+      .lobbyPanel h3{font-style:italic;letter-spacing:.2em;}
+      .introEyebrow,.ldEyebrow,.introReward,.tutHead,.featCard i,.boLbl,.bmK{font-style:italic;}
+
+      /* — yellow CTA: the PLAY-button treatment on every primary action — */
+      .bigBtn{clip-path:none!important;border-radius:11px!important;
+        background:linear-gradient(180deg,#ffe95c,#ffce1f 55%,#f2b600);
+        color:#3a2c00;text-shadow:0 1px 0 rgba(255,255,255,.4);
+        border:0;border-bottom:3px solid #a97c00;
+        box-shadow:0 6px 18px rgba(255,196,0,.26),inset 0 1px 0 rgba(255,255,255,.55);}
+      .bigBtn:hover{background:linear-gradient(180deg,#fff56f,#ffd82e 55%,#ffc600);}
+      .bigBtn:active{transform:translateY(2px);border-bottom-width:1px;}
+      #startOverlay .bigBtn{animation:depPulseY 2.4s ease-in-out infinite;}
+      @keyframes depPulseY{0%,100%{box-shadow:0 0 0 0 rgba(255,210,31,.5),0 6px 18px rgba(255,190,0,.32);}
+        50%{box-shadow:0 0 0 8px rgba(255,210,31,0),0 6px 26px rgba(255,190,0,.5);}}
+      .ghostBtn{border:1.5px solid rgba(255,255,255,.45);border-radius:11px!important;}
+      .ghostBtn:hover{background:rgba(255,255,255,.10);border-color:#fff;}
+      .xBtn{border-radius:11px;}
+
+      /* — violet-blue night behind the chrome — */
+      #startOverlay{background:
+        radial-gradient(90% 60% at 72% -12%,rgba(124,77,255,.22),transparent 60%),
+        radial-gradient(70% 55% at 10% 105%,rgba(0,140,255,.16),transparent 60%),
+        linear-gradient(180deg,#171240,#12102d 55%,#0b0820);}
+      .lobbyTop{background:rgba(10,8,30,.74);border-bottom-color:rgba(255,255,255,.10);}
+      .lobbyPanel{background:linear-gradient(170deg,rgba(23,19,60,.90),rgba(15,12,42,.88));
+        border-color:rgba(255,255,255,.12);box-shadow:0 12px 32px rgba(4,0,30,.40);}
+      .lobbyFooter{background:rgba(10,8,28,.93);border-top-color:rgba(255,255,255,.10);}
+      #ticker{background:rgba(6,4,20,.45);}
+
+      /* — operator stage: the colorful hero platform — */
+      #panel-play .opStage{height:min(40vh,360px);margin:0 0 12px;
+        background:
+        radial-gradient(70% 46% at 50% 26%,rgba(150,110,255,.38),transparent 62%),
+        radial-gradient(46% 32% at 72% 72%,rgba(0,180,255,.22),transparent 65%),
+        linear-gradient(180deg,#372a6e 0%,#201a4e 55%,#120e33 100%);
+        border-radius:16px;border-color:rgba(255,255,255,.16);}
+      .opStage::before{color:rgba(190,165,255,.55);}
+      .opStage::after{background:linear-gradient(180deg,transparent,rgba(10,6,32,.85));}
+      .opStageTitle{position:absolute;top:12px;left:0;right:0;text-align:center;z-index:2;pointer-events:none;}
+      .opStageTitle .bvMap{font-size:clamp(26px,3.6vw,42px);font-weight:900;color:#fff;line-height:1;
+        text-shadow:0 4px 18px rgba(0,0,0,.75),0 0 44px rgba(150,110,255,.4);}
+      .opStageTitle .bvMode{font-size:10.5px;letter-spacing:.3em;font-weight:900;color:var(--fnY);margin-top:5px;}
+      .opCap b{color:#ffe95c;}
+
+      /* — tiles: bigger, softer, yellow on selected — */
+      .pickRow button,.optGrid button,.pmRow button{border-width:1.5px!important;border-left-width:1.5px!important;
+        transition:transform .12s,border-color .12s,background .12s,box-shadow .12s;}
+      .pickRow button:hover,.optGrid button:hover{transform:translateY(-1px);border-color:rgba(255,255,255,.42);}
+      .featCard{min-height:80px;border-width:1.5px;}
+      .featCard:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.5);}
+      #modePick button{padding:12px 14px 11px 40px;min-height:56px;}
+      #modePick button:hover{transform:translateX(3px);}
+      #modePick button.on{border-color:var(--fnY);box-shadow:0 6px 18px rgba(255,210,31,.18);}
+      #modePick button.on::before{color:var(--fnY);}
+      #mapPick button.on{border-color:var(--fnY);box-shadow:0 0 0 1px var(--fnY),0 6px 16px rgba(255,210,31,.20);}
+      #diffPick button.on,#opsPick button.on,.optGrid button.on,.pmRow button.on,
+      #weapPick button.on,.opGrid button.on,#charPick button.on,.skinSw.on{
+        border-color:var(--fnY);box-shadow:0 0 0 1px var(--fnY),0 4px 14px rgba(255,210,31,.16);}
+      .briefObj{border-color:rgba(255,210,31,.5);background:rgba(255,210,31,.08);}
+      .briefObj .boLbl{color:var(--fnY);}
+      .lastMatch{border-left-color:var(--fnY);}
+      .xpMini i{background:linear-gradient(90deg,var(--fnY),#ffe95c);}
+      .orank{color:var(--fnY);}
+      #xpMiniFill{background:linear-gradient(90deg,var(--fnY),#ffe95c);}
+
+      /* — front door: same night + the yellow DEPLOY — */
+      #bootOverlay{background:
+        radial-gradient(80% 55% at 74% -6%,rgba(124,77,255,.26),transparent 60%),
+        radial-gradient(60% 50% at 8% 102%,rgba(0,140,255,.18),transparent 62%),
+        linear-gradient(180deg,#181344,#121030 55%,#0a081e)!important;}
+      .bootTop{border-bottom-color:rgba(255,255,255,.08);}
+      .bootFoot{border-top-color:rgba(255,255,255,.10);background:rgba(8,6,24,.80);}
+      .bootTitle{text-shadow:0 6px 30px rgba(0,0,20,.8),0 0 60px rgba(150,110,255,.25);}
+      .bootSeason{border-radius:99px;background:rgba(255,210,31,.12);border-color:rgba(255,210,31,.4);color:#ffe95c;}
+      .popChip.on{border-color:var(--fnY);box-shadow:0 4px 16px rgba(255,210,31,.22);}
+      .bootChipsLbl{letter-spacing:.22em;}
+      .authCard{background:rgba(15,12,40,.92);border-color:rgba(255,255,255,.14);
+        box-shadow:0 18px 50px rgba(4,0,30,.5);}
+      .authCard input[type=text]{background:rgba(255,255,255,.06);}
+      #acctChip{border-radius:99px;}
+
+      /* — in-match HUD: soft rounded plates, thick pill bars, yellow fire — */
+      #healthBarWrap{height:10px;background:rgba(255,255,255,.12);}
+      #healthBar{background:linear-gradient(90deg,#a2f04a,#46c22e);}
+      #armorPips i{height:6px;}
+      #armorPips i.on{background:#55c4ff;box-shadow:0 0 8px rgba(85,196,255,.7);}
+      #ammoBox{border-right:none!important;}
+      #nadeBox,#stunBox{padding:6px 12px;}
+      #matchBar .teamScore,#matchMid{border-radius:10px;}
+      #minimap{border-color:rgba(255,255,255,.20);}
+      #objBar{border-radius:12px!important;}
+      .lbSlot{border-radius:10px;}
+      #tutCard{border-radius:14px;}
+      #compassBar{border-radius:0 0 10px 10px;border-bottom-color:rgba(255,255,255,.14);}
+      #fireBtn{background:radial-gradient(circle at 50% 32%,#ffef7a,#f2b600)!important;
+        border-color:#ffe95c!important;color:#3a2c00!important;text-shadow:none;
+        box-shadow:0 6px 20px rgba(255,196,0,.35);}
+      #pauseBtn{border-radius:14px!important;}
+      .tbtn{border-width:1.5px;}
+      #boardBtn{border-radius:99px;}
+
+      /* — overlays share the same card chrome — */
+      .card,.introCard,.acctCard,#scoreCard{border-color:rgba(255,255,255,.14);
+        background:linear-gradient(165deg,rgba(21,17,56,.97),rgba(14,11,40,.95));}
+      #deathCard .dcName{font-style:italic;}
+      .introSteps div{border-radius:10px;}
+      .introReward{border-radius:10px;}
+      .scRow{border-radius:8px;}
+      .scRow .scHp{border-radius:99px;}
+      .ecGrade,.ecXp{border-radius:12px;}
+      #loadChecks div i{border-radius:50%!important;}
+      #pmOverlay{border-radius:16px 0 0 16px;border-right:0;}
+      #pmReady{border-radius:0 0 0 16px!important;}
+      .soonBtn{border-style:dashed;}
+      .controlsMini div{border-radius:8px;}
+
+      /* ===== v24 — BATTLEFIELD TEXT: glance-and-gone, never covers the view =====
+         Every banner/toast shrinks hard on small screens so the fight stays
+         visible — the world is the screen, text rides the edges. */
+
+      /* landscape phones & short windows (≤560px tall — worst case ~390px) */
+      @media (max-height:560px){
+        #countdown{font-size:clamp(34px,11vh,54px);top:36%;}
+        #introBanner{top:15%;}
+        #introBanner .ibMode{font-size:clamp(18px,6.5vh,30px);letter-spacing:.06em;}
+        #introBanner .ibSub{font-size:9px;letter-spacing:.24em;margin-top:2px;}
+        #spawnObj{top:66px;width:min(440px,84vw);padding:6px 12px 5px;}
+        #spawnObj .soMain{font-size:clamp(13px,4.2vh,17px);margin:1px 0;}
+        #spawnObj .soSub{font-size:9.5px;line-height:1.3;}
+        #spawnObj .soLbl{font-size:8px;}
+        #streakBanner{padding:5px 22px;}
+        #streakBanner .sbT{font-size:clamp(13px,4vh,18px);letter-spacing:.12em;}
+        #streakBanner .sbS{font-size:8px;letter-spacing:.22em;}
+        #centerMsg{top:26% !important;font-size:clamp(14px,4.5vh,22px);max-width:80vw;}
+        #killConfirm{top:56% !important;}
+        #killConfirm .kcPts{font-size:17px;}
+        #killConfirm .kcTxt{font-size:9px;letter-spacing:.2em;}
+        #comboTag{transform:translate(56px,-50%);}
+        #comboTag b{font-size:15px;}
+        #comboTag span{font-size:7.5px;}
+        #nadeWarn{font-size:10px;padding:4px 10px;}
+        #pmTimer{font-size:9px;padding:5px 12px;top:8px;}
+        #tutCard{width:min(400px,88vw);padding:8px 11px;bottom:190px;}
+        #tutCard .tutText{font-size:11.5px;line-height:1.35;}
+        #lockHint{font-size:10px;padding:6px 12px;}
+        #interactPrompt{font-size:10px;padding:5px 12px;}
+      }
+      /* portrait phones — half-size too */
+      @media (max-width:700px) and (orientation:portrait){
+        #countdown{font-size:clamp(44px,13vw,68px);}
+        #introBanner{top:20%;}
+        #introBanner .ibMode{font-size:clamp(20px,8vw,32px);}
+        #introBanner .ibSub{font-size:9.5px;letter-spacing:.26em;}
+        #spawnObj{top:104px;width:min(420px,90vw);padding:8px 14px;}
+        #spawnObj .soMain{font-size:clamp(14px,4.6vw,18px);}
+        #spawnObj .soSub{font-size:10px;}
+        #streakBanner{padding:7px 26px;}
+        #streakBanner .sbT{font-size:clamp(15px,5vw,20px);}
+        #centerMsg{font-size:clamp(15px,5.5vw,24px);top:25% !important;}
+        #killConfirm .kcPts{font-size:20px;}
+        #comboTag b{font-size:17px;}
+        #tutCard .tutText{font-size:12px;}
+      }

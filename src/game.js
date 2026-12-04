@@ -6106,6 +6106,7 @@
             else if(fps>57 && perfScale<1){ perfScale=Math.min(1,perfScale+0.2); setPx(); } }
           var now=nowMs/1000;
           var dt=Math.min(0.05,(nowMs-last)/1000); last=nowMs;
+          fitCanvas();
           step(dt, now);
           renderer.render(scene,camera);
           // frame-time stats for the FPS overlay (Settings → FPS OVERLAY)
@@ -6405,11 +6406,18 @@
         // minimap ~8fps
         mmT-=dt; if(mmT<=0){ mmT=0.12; drawMinimap(); }
       }
-      window.addEventListener('resize', function(){
-        camera.aspect=window.innerWidth/window.innerHeight;
+      var lastW=window.innerWidth, lastH=window.innerHeight;
+      function fitCanvas(){
+        var w=window.innerWidth, h=window.innerHeight;
+        if(w===lastW&&h===lastH) return;
+        lastW=w; lastH=h;
+        camera.aspect=w/h;
         camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-      });
+        renderer.setSize(w,h);
+      }
+      window.addEventListener('resize', fitCanvas);
+      window.addEventListener('orientationchange', fitCanvas);
+      if(window.visualViewport) window.visualViewport.addEventListener('resize', fitCanvas);
 
       /* ================= v12: FRONT DOOR — sign-in, intro, boot camp ================= */
       var ACCT={signedIn:false, provider:null, handle:'', name:'Luckywemo', guest:true, introSeen:false, linkMode:false};
