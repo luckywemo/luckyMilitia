@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="/assets/logo.webp" />
+    <title>LuckyMilitia — Tactical FPS</title>
+    <meta property="og:title" content="LuckyMilitia — Tactical FPS" />
+    <meta property="og:description" content="A complete tactical FPS in your browser — 13 modes, 11 maps, mini battle royale. No download, no install." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/assets/key-art.webp" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+
+    <div id="scene"></div>
+    <div id="vig"></div><div id="grain"></div>
+
+    <!-- HUD -->
+    <div id="hud" aria-hidden="true">
+      <div id="dmgVin"></div>
+      <div id="compass"><div id="compassBar"><div id="compassStrip">N &nbsp;·&nbsp; 15 &nbsp;·&nbsp; 30 &nbsp;·&nbsp; NE &nbsp;·&nbsp; 60 &nbsp;·&nbsp; 75 &nbsp;·&nbsp; E &nbsp;·&nbsp; 105 &nbsp;·&nbsp; 120 &nbsp;·&nbsp; SE &nbsp;·&nbsp; 150 &nbsp;·&nbsp; 165 &nbsp;·&nbsp; S</div></div><div id="compassTick"></div></div>
+      <div id="matchBar">
+        <div class="teamScore" id="teamBlue"><span id="teamBlueNum">0</span><small>YOUR TEAM</small></div>
+        <div id="matchMid"><div id="timer">3:00</div><div id="waveLbl">WAVE 1 · FIRST TO 40</div></div>
+        <div class="teamScore" id="teamRed"><span id="teamRedNum">0</span><small>ENEMY</small></div>
+      </div>
+      <div id="modeTag">TEAM DEATHMATCH · TRAINING YARD</div>
+      <div id="topbar">
+        <div id="healthBox" class="plate">
+          <div class="lbl">HP</div>
+          <div id="healthNum">100</div>
+          <div id="healthBarWrap"><div id="healthGhost"></div><div id="healthBar" style="position:relative;margin-top:-7px;"></div></div>
+          <div id="armorRow" style="display:none;"><div id="armorPips"><i></i><i></i><i></i></div><div id="plateNum">PLATES ×0 [H]</div></div>
+        </div>
+        <div id="cashBox" class="plate" style="display:none;"><div class="lbl">CASH</div><div id="cashNum">$0</div></div>
+        <div id="midBox" class="plate" style="visibility:hidden"><div id="timer2"></div></div>
+        <div id="scoreBox" class="plate">
+          <div class="lbl">SCORE</div>
+          <div id="scoreNum">0</div>
+          <div id="killNum">0 ELIMINATIONS</div>
+          <div id="hudPos"></div>
+        </div>
+      </div>
+      <div id="streakTag">🔥 <span id="streakNum">3</span> KILL STREAK</div>
+      <div id="playerTag"><div class="avatar">L</div><div><div class="pname" id="hudName">Luckywemo</div><div class="plvl">PLAYER · VS BOTS</div></div></div>
+      <div id="dmgDir"><i></i></div><div id="killfeed"></div><div id="domBar"></div>
+      <div id="objBar" class="plate"><div class="objTitle" id="objTitle">OBJECTIVE</div><div class="objMain" id="objMain">—</div><div class="objSub" id="objSub"></div><div class="ggPips" id="ggPips" style="display:none"></div></div>
+      <div id="brandTag">LUCKY<b>MILITIA</b></div><div id="dmgNums"></div><div id="spawnObj"><div class="soLbl">OBJECTIVE</div><div class="soMain" id="soMain">First to 40</div><div class="soSub" id="soSub"></div></div><div id="introBanner"><div class="ibMode" id="ibMode">TEAM DEATHMATCH</div><div class="ibSub" id="ibSub">LUCKYMILITIA</div></div><div id="streakBanner"><div class="sbT" id="sbT">UAV ONLINE</div><div class="sbS" id="sbS">LUCKYMILITIA</div></div><div id="reloadBar"><i id="reloadFill"></i></div><button class="plate" id="boardBtn" style="color:#fff;font-family:inherit;font-weight:900;cursor:pointer;">SCORE · TAB</button>
+      <div id="tutCard" style="display:none;"><div class="tutHead"><span id="tutStepLbl">BOOT CAMP · STEP 1 OF 4</span><span id="tutName">SGT. VANCE</span></div><div class="tutText" id="tutText">Move out, recruit.</div><div class="tutTrack"><div id="tutFill"></div></div></div>
+      <div id="countdown"></div>
+      <div id="loadoutBar">
+        <div class="lbSlot on" data-w="m4">M4<small>1 · AR</small></div>
+        <div class="lbSlot" data-w="smg">RUS<small>2 · SMG</small></div>
+        <div class="lbSlot" data-w="sniper">DL Q33<small>3 · SNIPER</small></div>
+        <div class="lbSlot" data-w="shotgun">BY15<small>4 · SHOTGUN</small></div>
+      </div><div id="streakPanel"><button class="streakBtn" id="uavBtn">UAV · 3 STREAK<small>Reveals all hostiles</small></button><button class="streakBtn" id="airBtn">AIRSTRIKE · 5 STREAK<small>Press X when ready</small></button><button class="streakBtn" id="empBtn">DISRUPTOR · 6 STREAK<small>Jams hostile aim 16s</small></button><button class="streakBtn" id="heliBtn">GUNSHIP · 8 STREAK<small>Auto air support 42s</small></button></div><div id="nadeBox" class="plate">FRAG × <span id="nadeNum">2</span> &nbsp;<span class="kb">[G]</span></div><div id="stunBox" class="plate" style="display:none;"><span id="tacLbl">STUN</span> × <span id="stunNum">0</span> &nbsp;<span class="kb">[B]</span></div><div id="killConfirm"><div class="kcPts">+100</div><div class="kcTxt">ELIMINATED</div></div><div id="comboTag"><b id="comboNum">×2</b><span>HIT STREAK</span></div>
+      <canvas id="minimap" width="118" height="118"></canvas>
+      <div id="crosshair"><span class="xh xhT"></span><span class="xh xhB"></span><span class="xh xhL"></span><span class="xh xhR"></span><div id="crossDot"></div></div>
+      <div id="lockHint">CLICK THE GAME TO CAPTURE YOUR MOUSE — <b>MOUSE AIMS YOUR GUN</b></div>
+      <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+      <div id="interactPrompt">F — BUY STATION</div>
+      <div id="nadeWarn">◈ FRAG</div>
+      <div id="buyMenu" style="display:none;"></div>
+      <div id="pmTimer" style="display:none;">DEPLOYS IN <b id="pmTNum">10</b><span> · L — LOADOUT</span></div>
+      <div id="pmOverlay" style="display:none;">
+        <div class="pmHead">
+          <div class="pmTop"><span class="pmTag">PRE-MATCH</span><b id="pmNum">10</b></div>
+          <div class="pmTitle">CHANGE YOUR CLASS</div>
+          <div class="pmSub"><b>L</b> TOGGLE · READY TO CLOSE</div>
+        </div>
+        <div class="pmScroll">
+          <div class="pickLbl">WEAPON</div>
+          <div class="pmRow" id="pmWeap"><button data-v="m4" class="on">M4<small>Assault rifle · auto</small></button><button data-v="smg">RUS-79U<small>SMG · fast fire</small></button><button data-v="sniper">DL Q33<small>Bolt sniper · scope</small></button><button data-v="shotgun">BY15<small>Pump shotgun</small></button><button data-v="revolver">MAG-44<small>Heavy pistol</small></button></div>
+          <div class="pickLbl">OPTIC</div>
+          <div class="pmRow" id="pmOptic"><button data-v="iron" class="on">IRON</button><button data-v="reddot">RED DOT</button></div>
+          <div class="pickLbl">MAGAZINE</div>
+          <div class="pmRow" id="pmMag"><button data-v="std" class="on">STANDARD</button><button data-v="ext">EXTENDED</button></div>
+          <div class="pickLbl">GRIP</div>
+          <div class="pmRow" id="pmGrip"><button data-v="none" class="on">NONE</button><button data-v="grip">FOREGRIP</button></div>
+          <div class="pickLbl">PERK</div>
+          <div class="pmRow" id="pmPerk"><button data-v="none" class="on">NONE</button><button data-v="fasthands">FAST HANDS</button><button data-v="tough">TOUGHNESS</button><button data-v="scav">SCAVENGER</button></div>
+          <div class="pickLbl">LETHAL</div>
+          <div class="pmRow" id="pmNade"><button data-v="frag2" class="on">FRAG ×2</button><button data-v="frag3">FRAG ×3</button><button data-v="mix">FRAG + STUN</button></div>
+          <div class="pickLbl">OPERATOR</div>
+          <div class="pmRow" id="pmOp"><button data-v="assault" class="on">ASSAULT</button><button data-v="recon">RECON</button><button data-v="heavy">HEAVY</button><button data-v="ghost">GHOST</button></div>
+        </div>
+        <button class="bigBtn" id="pmReady" type="button">READY ▸</button>
+      </div>
+      <div id="centerMsg"></div>
+      <div id="feed"></div>
+      <div id="fpsBox" style="display:none;"></div>
+      <div id="ammoBox" class="plate">
+        <div id="weaponBox">
+          <div id="weaponIcon">▬▬▬▬▬▬▬▸</div>
+          <div id="weaponName">M4 <span>· ASSAULT RIFLE</span></div>
+          <div id="weaponMeta">AUTO &nbsp;·&nbsp; HOLD [RMB] TO ADS</div>
+          <div id="reloadHint"></div>
+          <div><span id="ammoNum">30</span> <span id="ammoRes">/ 120</span></div>
+        </div>
+      </div>
+    </div>
+    <div id="scope"></div>
+
+    <!-- Touch controls -->
+    <div id="touchUI">
+      <div id="stickBase"><div id="stickKnob"></div></div>
+      <div id="lookBtns">
+        <button class="tbtn lbtn" id="lookL" aria-label="Look left">◀</button>
+        <button class="tbtn lbtn" id="lookR" aria-label="Look right">▶</button>
+      </div>
+      <button class="tbtn" id="reloadBtn">RLD</button>
+      <button class="tbtn" id="adsBtn">ADS</button>
+      <button class="tbtn" id="jumpBtn">JUMP</button>
+      <button class="tbtn" id="grenBtn">FRAG</button><button class="tbtn" id="weapBtn">GUN</button><button class="tbtn" id="streakBtnTouch">STRIKE</button><button class="tbtn" id="crouchBtn">CROUCH</button><button class="tbtn" id="fireBtn">FIRE</button>
+      <button class="tbtn" id="pauseBtn" aria-label="Pause match">❚❚</button>
+      <div id="rotateHint"><span class="rhIcon">↻</span><span class="rhTxt">ROTATE YOUR DEVICE<br><small>LANDSCAPE REQUIRED</small></span></div>
+    </div>
+
+
+    <div id="speedLines"></div><div id="fadeVeil"></div><div id="flashOverlay"></div>
+    <div id="loadOverlay"><div id="loadCard">
+      <div class="ldTop"><span class="ldEyebrow">GET READY</span><span class="ldDeploy"><i></i>DEPLOYING</span></div>
+      <div class="ldBody">
+        <div class="ldLeft">
+          <h2 id="loadModeTitle">TEAM <span>DEATHMATCH</span></h2>
+          <p id="loadBrief">Briefing…</p>
+          <div class="loadHeads"><span>MAP <b id="loadMapName">TRAINING YARD</b></span><span>OBJECTIVE <b id="loadGoal">FIRST TO 40</b></span><span>LOADOUT <b id="loadWeapName">M4</b></span><span id="loadDiffName">REGULAR</span></div>
+        </div>
+        <div class="ldRight"><div class="ldSlats" id="loadSlats"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="ldSlatLbl" id="loadSlatLbl">TRAINING YARD</div></div>
+      </div>
+      <div id="loadChecks"><div data-s="0"><i>1</i>ENGINE</div><div data-s="1"><i>2</i>MAP</div><div data-s="2"><i>3</i>BATTLEFIELD</div><div data-s="3"><i>4</i>WEAPONS</div><div data-s="4"><i>5</i>SQUAD</div><div data-s="5"><i>6</i>READY</div></div>
+      <div id="loadTrack"><div id="loadFill"></div></div>
+      <div id="loadRow"><span id="loadStage">ENGINE</span><span id="loadPct">0%</span></div>
+      <div id="loadNote">FIRST DEPLOY DOWNLOADS THE BATTLEFIELD — AFTER THAT IT'S CACHED</div>
+      <div id="loadTip"></div>
+      <div id="loadHint">WASD move · Shift sprint · Mouse aim · RMB ADS · R reload · 1–4 guns · G frag · X streak · T camera · Tab scoreboard — on phone: stick moves, drag aims, FIRE shoots.</div>
+    </div></div>
+    <div id="deathOverlay"><div id="deathCard">
+      <div class="dcK">ELIMINATED BY</div><div class="dcName" id="deathName">Hostile</div>
+      <div class="dcMeta" id="deathMeta">AR · LV 4</div>
+      <div id="deathBarWrap"><div id="deathBar"></div></div><div class="dcR">RESPAWNING…</div>
+    </div></div>
+    <div id="scoreOverlay"><div id="scoreCard">
+      <div style="font-size:10px;letter-spacing:.3em;font-weight:900;color:var(--accent)">LUCKYMILITIA · SCOREBOARD</div>
+      <h2 id="scTitle">MATCH <span>SCORE</span></h2>
+      <div id="scRows"></div>
+      <button class="ghostBtn" id="scClose">CLOSE · TAB</button>
+    </div></div>
+
+    <!-- ===== MAIN MENU + LOBBY ===== -->
+    <div class="overlay" id="startOverlay" style="display:none;">
+      <div class="lobbyShell" id="startCard">
+        <header class="lobbyTop">
+          <div class="lobbyLogo">LUCKY<span>MILITIA</span><small>TACTICAL FPS · SINGLE PLAYER VS BOTS</small></div>
+          <nav class="lobbyNav" id="menuTabs" aria-label="Main menu">
+            <button type="button" data-tab="play" class="on">PLAY</button>
+            <button type="button" data-tab="loadout">LOADOUT</button>
+            <button type="button" data-tab="operators">OPERATORS</button>
+            <button type="button" data-tab="settings">SETTINGS</button>
+            <button type="button" data-tab="profile">PROFILE</button>
+            <button type="button" data-tab="leader">RANKS</button>
+            <button type="button" data-tab="guide">GUIDE</button>
+          </nav>
+          <div class="radioBox" id="radioBox" title="Lobby radio — shuffles war tracks, crossfades between them"><span class="rEq"><i></i><i></i><i></i></span><span class="rName" id="radioTrack">STANDBY</span><button type="button" id="radioSkip" title="Next track">NEXT&nbsp;⏭</button></div>
+          <div class="lobbyOperator"><div class="avatar" id="menuAvatar">L</div><div><div class="oname" id="lobbyName">Luckywemo</div><div class="osub" id="menuOpSub">ASSAULT · READY</div><div class="xpMini"><i id="xpMiniFill"></i></div></div><div class="orank" id="lobbyRank">LV 1 · RECRUIT</div></div>
+          <button type="button" id="acctChip">LINK ACCOUNT — SAVE PROGRESS</button>
+        </header>
+        <div id="ticker"><div id="tickerIn"></div></div>
+
+        <!-- PLAY / LOBBY -->
+        <div class="menuPanel on" id="panel-play">
+          <div class="lobbyGrid">
+            <section class="lobbyPanel">
+              <h3>FEATURED</h3>
+              <div class="featRow">
+                <button type="button" class="featCard" data-mode="royale" data-map="region"><b>MINI ROYALE</b><span>REGION ZERO · 9 FIGHTERS</span><i>LAST ONE STANDING</i></button>
+                <button type="button" class="featCard" data-mode="tdm" data-map="yard"><b>TEAM DEATHMATCH</b><span>TRAINING YARD · 6V6</span><i>FIRST TO 40</i></button>
+                <button type="button" class="featCard" data-ops="holdline"><b>OPERATION</b><span>HOLD THE LINE · 3 WAVES</span><i>GRADED MISSION</i></button>
+              </div>
+              <h3>1 · GAME MODE</h3><p class="panelSub">How the match is won. Mini Royale wants the two large BR arenas.</p>
+              <div class="pickRow" id="modePick"><div class="pickLbl grpLbl">CORE · TEAM MODES</div><button data-v="tdm" class="on">TEAM DEATHMATCH<small>6v6 · first team to 40 kills</small></button><button data-v="dom">DOMINATION<small>6v6 · hold A B C · first to 200</small></button><button data-v="hardpoint">HARDPOINT<small>6v6 · hold the rotating hill · first to 150</small></button><button data-v="kc">KILL CONFIRMED<small>6v6 · grab enemy dog tags · first to 30</small></button><button data-v="ctf">CAPTURE THE FLAG<small>6v6 · steal the flag, run it home · first to 3</small></button><div class="pickLbl grpLbl">SOLO & FREE-FOR-ALL</div><button data-v="ffa">FREE-FOR-ALL<small>You vs 7 bots, no teams · first to 30</small></button><button data-v="gungame">GUN GAME<small>12 elims, gun upgrades each kill</small></button><button data-v="duel">1V1 DUEL<small>You vs one elite bot · first to 10</small></button><div class="pickLbl grpLbl">BATTLE ROYALE & SPECIAL</div><button data-v="royale">MINI ROYALE<small>9 drop in · shrinking zone · gulag — last one standing</small></button><button data-v="waves">WAVES / SURVIVAL<small>Escalating waves for 3 minutes</small></button><button data-v="infected">INFECTED<small>Survive — every down converts a survivor</small></button><button data-v="practice">PRACTICE RANGE<small>Solo · pop-up targets · unlimited ammo · no clock</small></button></div>
+              <h3>2 · DIFFICULTY</h3>
+              <div class="pickRow" id="diffPick"><button data-v="recruit">RECRUIT</button><button data-v="regular" class="on">REGULAR</button><button data-v="veteran">VETERAN</button></div>
+              <p class="panelSub" style="margin-top:8px;">Difficulty sets bot health, speed, aim and damage.</p>
+              <h3 style="margin-top:14px;">OPERATIONS · STORY MISSIONS</h3>
+              <p class="panelSub">Scripted missions — briefing, objectives, grading. No cutscenes; the mission <i>is</i> the match.</p>
+              <div class="pickRow" id="opsPick"><button data-v="">FREE PLAY<small>Picked mode + map above</small></button><button data-v="holdline">HOLD THE LINE<small>Yard · defend the point through 3 waves</small></button><button data-v="intel">INTEL SWEEP<small>Dust Depot · recover 4 intel, then exfil</small></button><button data-v="extract">EXTRACTION<small>The Valley · take the knoll, hold, exfil south</small></button></div>
+              <div id="opsGrade" style="font-size:12px;color:#ffd28a;line-height:1.5;margin-top:6px;"></div>
+            </section>
+            <section class="lobbyPanel">
+              <div class="briefVisual"><div class="bvText"><div class="bvMap" id="briefMapName">TRAINING YARD</div><div class="bvMode" id="briefModeName">TEAM DEATHMATCH</div></div></div>
+              <div class="briefObj"><div class="boLbl">OBJECTIVE</div><div class="boGoal" id="briefGoal">FIRST TO 40</div><p id="modeDesc">First team to 40 eliminations wins.</p></div>
+              <div class="briefMeta"><div><div class="bmK">MAP</div><div class="bmV" id="pillMap">TRAINING YARD</div></div><div><div class="bmK">MODE</div><div class="bmV" id="pillMode">TEAM DEATHMATCH</div></div><div><div class="bmK">STARTING GUN</div><div class="bmV" id="pillWeap">M4 · ASSAULT RIFLE</div></div></div>
+              <span id="pillGoal" style="display:none;">FIRST TO 40</span>
+              <h3>3 · MAP</h3>
+              <div class="pickRow" id="mapPick"><div class="pickLbl grpLbl">STANDARD ARENAS</div><button data-v="yard" class="on">TRAINING YARD<small>59m · MILITARY RANGE</small></button><button data-v="docks">DOCKS<small>59m · SEAPORT</small></button><button data-v="dust">DUST DEPOT<small>54m · DESERT VILLAGE</small></button><button data-v="shipment">SHIPMENT<small>50m · CARGO SHIP</small></button><button data-v="frost">FROST RIDGE<small>54m · ARCTIC OUTPOST</small></button><button data-v="nuke">TEST SITE<small>42m · 1950s TOWN</small></button><button data-v="rust">REFINERY<small>50m · OIL FIELD</small></button><button data-v="raid">HILLSIDE VILLA<small>54m · ESTATE</small></button><button data-v="dome">RADAR DOME<small>48m · HILLTOP STATION</small></button><div class="pickLbl grpLbl">BATTLE ROYALE · LARGE ARENAS</div><button data-v="valley" data-br="1">THE VALLEY<small>130m · FARMLAND · BR</small></button><button data-v="region" data-br="1">REGION ZERO<small>240m · 7 POIs · BR</small></button></div>
+              <div class="mapHint" id="mapHint"></div>
+              <div class="mapCard">
+                <canvas id="mapPrev" width="170" height="170"></canvas>
+                <div class="mcInfo">
+                  <div class="mcName" id="mcName">TRAINING YARD</div>
+                  <div class="mcDesc" id="mcDesc">Military range — killhouses, cover lanes, shooting berms</div>
+                  <div class="mcMeta"><span id="mcEnv">BASE</span><span id="mcSize">59 × 59 m</span><span id="mcPlayers">4–12 PLAYERS</span><span id="mcWeather">CLEAR · DAY</span></div>
+                </div>
+              </div>
+              <div class="codStrip"></div>
+              <h3 style="margin-top:10px;">4 · ONLINE FEATURES</h3>
+              <p class="panelSub" style="margin:2px 0 6px;">These need live online services — shown honestly, not faked:</p>
+              <div class="badgeRow" id="onlineBadges">
+                <button type="button" class="soonBtn" data-f="Multiplayer matchmaking">MULTIPLAYER<small>REQUIRES ONLINE SERVICES</small></button>
+                <button type="button" class="soonBtn" data-f="Ranked play">RANKED<small>REQUIRES ONLINE SERVICES</small></button>
+                <button type="button" class="soonBtn" data-f="Private matches">PRIVATE MATCH<small>REQUIRES ONLINE SERVICES</small></button>
+                <button type="button" class="soonBtn" data-f="Co-op operations">CO-OP OPS<small>REQUIRES ONLINE SERVICES</small></button>
+                <button type="button" class="soonBtn" data-f="Friends &amp; parties">FRIENDS<small>REQUIRES ONLINE SERVICES</small></button>
+                <button type="button" class="soonBtn" data-f="The store">STORE<small>REQUIRES ONLINE SERVICES</small></button>
+                <button type="button" class="soonBtn" data-f="Battle Pass">BATTLE PASS<small>REQUIRES ONLINE SERVICES</small></button>
+              </div>
+              <div class="controlsMini"><div><b>WASD</b> move · <b>Shift</b> sprint</div><div><b>Mouse</b> aim · <b>RMB</b> ADS · <b>Click</b> fire</div><div><b>Space</b> jump · <b>C</b> crouch / slide</div><div><b>R</b> reload · <b>1–4</b> guns · <b>G</b> frag · <b>X</b> airstrike</div><div><b>T</b> third person · <b>N</b> swap shoulder · <b>Z</b> ping</div><div><b>Tab</b> scoreboard · <b>P</b> pause</div><div><b>Phone</b> stick + drag aim + FIRE</div></div>
+            </section>
+            <section class="lobbyPanel sidePanel">
+              <div class="opStage"><div class="opCap"><span>YOUR OPERATOR</span><b class="opCapW">M4 · ASSAULT RIFLE</b></div><div class="opHint">DRAG TO ROTATE</div></div>
+              <h3>TEAMS — THIS MATCH</h3><p class="panelSub">You lead Blue. Red is five bots (1 in Duel, 8 in Mini Royale, waves in Survival).</p>
+              <div class="rosterGrid">
+                <div class="rosterTeam blue"><div class="rtHead">■ BLUE — YOUR TEAM</div><div class="rp you"><span class="yn" id="rosterYou">Luckywemo (You)</span> <span id="rosterOp">ASSAULT</span></div><div class="rp">Viper <span>POINTMAN</span></div><div class="rp">Nomad <span>RIFLEMAN</span></div><div class="rp">Sable <span>MARKSMAN</span></div><div class="rp">Falcon <span>SUPPORT</span></div></div>
+                <div class="rosterTeam red"><div class="rtHead">■ RED — ENEMY TEAM</div><div class="rp">Ghost <span>RIFLEMAN</span></div><div class="rp">Raptor <span>POINTMAN</span></div><div class="rp">Havoc <span>BREACHER</span></div><div class="rp">Onyx <span>MARKSMAN</span></div><div class="rp">Blitz <span>RUSHER</span></div></div>
+              </div>
+              <h3 style="margin-top:14px;">LAST DEPLOYMENT</h3>
+              <div class="lastMatch" id="lastMatch"><div class="lmEmpty">No matches yet this session — your first debrief lands here.</div></div>
+              <h3 style="margin-top:14px;">YOUR LOADOUT</h3>
+              <p class="panelSub" id="loadoutSummary">M4 · Red Dot · No perk · Frag ×2 — change it in the LOADOUT tab.</p>
+              <h3>KILLSTREAKS</h3>
+              <p class="panelSub">3 streak → <b style="color:#fff">UAV</b> (hostiles on minimap) · 5 streak → <b style="color:#fff">Airstrike [X]</b> · 6 → <b style="color:#fff">Disruptor</b> (jams hostile aim) · 8 → <b style="color:#fff">Gunship</b> (auto air support). Streak resets when you go down.</p>
+            </section>
+          </div>
+        </div>
+
+        <!-- LOADOUT -->
+        <div class="menuPanel" id="panel-loadout">
+          <div class="loadoutGrid">
+            <section class="lobbyPanel"><h3>PRIMARY WEAPON</h3><p class="panelSub">All four stay on keys 1–4 in game. Gun Game overrides this and upgrades you per kill. Locked guns open as you level up this session.</p>
+              <div class="opStage opStageLo"><div class="opCap"><span>YOUR OPERATOR</span><b class="opCapW">M4 · ASSAULT RIFLE</b></div><div class="opHint">DRAG TO ROTATE</div></div>
+              <div class="pickRow" id="weapPick" style="display:grid;grid-template-columns:1fr;gap:7px;"><button data-v="m4" class="on">M4 — ASSAULT RIFLE<small style="display:block;font-weight:600;color:inherit;opacity:.75;">Balanced auto · 30-round mag</small></button><button data-v="smg">RUS-79U — SMG<small style="display:block;font-weight:600;opacity:.75;">Fast fire, close range · Level 2</small></button><button data-v="sniper">DL Q33 — SNIPER<small style="display:block;font-weight:600;opacity:.75;">One-shot bolt · scope with ADS · Level 3</small></button><button data-v="shotgun">BY15 — SHOTGUN<small style="display:block;font-weight:600;opacity:.75;">7-pellet blast · Level 2</small></button><button data-v="revolver">MAG-44 — HEAVY PISTOL<small style="display:block;font-weight:600;opacity:.75;">One-hand cannon · 6 rounds · Level 5</small></button></div>
+              <div id="unlockNote" style="font-size:12px;color:#ffd28a;line-height:1.5;"></div>
+            </section>
+            <section class="lobbyPanel"><h3>ATTACHMENTS</h3><p class="panelSub">Real effects, applied every match.</p>
+              <div class="pickLbl">OPTIC</div><div class="optGrid" id="opticPick"><button data-v="iron" class="on">IRON SIGHTS<small>Standard ADS speed</small></button><button data-v="reddot">RED DOT<small>Tighter ADS spread</small></button></div>
+              <div class="pickLbl">MAGAZINE</div><div class="optGrid" id="magPick"><button data-v="std" class="on">STANDARD MAG<small>Normal capacity</small></button><button data-v="ext">EXTENDED MAG<small>+10 rounds, slightly slower reload</small></button></div>
+              <div class="pickLbl">GRIP</div><div class="optGrid" id="gripPick"><button data-v="none" class="on">NO GRIP<small>Standard recoil</small></button><button data-v="grip">FOREGRIP<small>Less recoil climb per shot</small></button></div>
+              <div class="pickLbl">WEAPON SKIN</div><div class="optGrid" id="skinPick"></div>
+            </section>
+            <section class="lobbyPanel"><h3>PERK &amp; LETHAL</h3><p class="panelSub">One perk, one lethal — both live in game.</p>
+              <div class="pickLbl">PERK</div><div class="optGrid" id="perkPick"><button data-v="none" class="on">NO PERK<small>Standard operator</small></button><button data-v="fasthands">FAST HANDS<small>Reload 30% faster</small></button><button data-v="tough">TOUGHNESS<small>Start with 125 HP</small></button><button data-v="scav">SCAVENGER<small>+50% reserve ammo</small></button></div>
+              <div class="pickLbl">LETHAL [G] + TACTICAL [B]</div><div class="optGrid" id="nadePick"><button data-v="frag2" class="on">FRAG ×2<small>Two frag grenades</small></button><button data-v="frag3">FRAG ×3<small>Three frags, smaller reserve</small></button><button data-v="mix">FRAG + STUN<small>1 frag [G] + 2 stun bangs [B] — blinds hostiles</small></button><button data-v="smk">FRAG + SMOKE<small>1 frag [G] + 2 smoke [B] — 11s LOS-blocking screen</small></button></div>
+            </section>
+          </div>
+        </div>
+
+        <!-- OPERATORS -->
+        <div class="menuPanel" id="panel-operators">
+          <div class="loadoutGrid" style="grid-template-columns:1fr;max-width:900px;">
+            <section class="lobbyPanel"><h3>CHOOSE YOUR OPERATOR</h3><p class="panelSub">Your operator is your identity in the HUD, scoreboard and killfeed. Each one also carries a small passive. Locked operators open as you level up.</p>
+              <div class="opGrid" id="opPick">
+                <button data-v="assault" class="on"><span class="opFace" style="background:linear-gradient(135deg,#00a6ff,#005a9e);">L</span>LUCKY — ASSAULT<small>Balanced fighter. Passive: standard speed and health.</small></button>
+                <button data-v="recon"><span class="opFace" style="background:linear-gradient(135deg,#3f9e4d,#1d5c2a);">R</span>RECON — SCOUT<small>Passive: +4% move speed. Unlocks at Level 2.</small></button>
+                <button data-v="heavy"><span class="opFace" style="background:linear-gradient(135deg,#c2543a,#7a2a18);">H</span>HEAVY — BREACHER<small>Passive: +15 max HP. Unlocks at Level 3.</small></button>
+                <button data-v="ghost"><span class="opFace" style="background:linear-gradient(135deg,#5a5f6e,#24262e);">G</span>GHOST — INFILTRATOR<small>Passive: faster slide. Unlocks at Level 4.</small></button>
+              </div>
+              <div id="opNote" style="font-size:12px;color:#ffd28a;line-height:1.5;margin-top:10px;"></div>
+            </section>
+            <section class="lobbyPanel"><h3>CHOOSE YOUR BODY</h3><p class="panelSub">Who you drop as in third person — the same rigs the bots field. Free, no unlocks.</p>
+              <div class="opGrid" id="charPick">
+                <button data-v="op" class="on"><span class="opFace" style="background:linear-gradient(135deg,#00a6ff,#005a9e);">O</span>DEFAULT OPERATOR<small>Standard-issue Grab3D rig — procedural arms, every weapon fits.</small></button>
+                <button data-v="soldier"><span class="opFace" style="background:linear-gradient(135deg,#7a6a45,#4a3f24);">I</span>INSURGENT<small>Rigged fighter with his own rifle family.</small></button>
+                <button data-v="soldier_swat"><span class="opFace" style="background:linear-gradient(135deg,#39414f,#171b22);">S</span>SWAT<small>Dark tactical kit.</small></button>
+                <button data-v="soldier_green"><span class="opFace" style="background:linear-gradient(135deg,#3f9e4d,#1d5c2a);">G</span>GREEN ARMY<small>Classic olive uniform.</small></button>
+                <button data-v="char_punk"><span class="opFace" style="background:linear-gradient(135deg,#c23a6e,#6e1d3f);">P</span>PUNK<small>Street militia — mohawk and attitude.</small></button>
+                <button data-v="char_casual"><span class="opFace" style="background:linear-gradient(135deg,#8a8f98,#3a3f47);">C</span>CASUAL<small>Jeans and a jacket — pure militia.</small></button>
+                <button data-v="char_hoodie"><span class="opFace" style="background:linear-gradient(135deg,#4a5f9e,#1d2a5c);">H</span>HOODIE<small>Hood up, rifle out.</small></button>
+                <button data-v="char_worker"><span class="opFace" style="background:linear-gradient(135deg,#c2823a,#7a4d18);">W</span>WORKER<small>Day shift is over.</small></button>
+                <button data-v="char_farmer"><span class="opFace" style="background:linear-gradient(135deg,#6d8a3a,#3d5418);">F</span>FARMER<small>Overalls and a grudge.</small></button>
+                <button data-v="char_suit"><span class="opFace" style="background:linear-gradient(135deg,#5a5f6e,#11141a);">K</span>SUIT<small>Contract work — tie included.</small></button>
+                <button data-v="char_adventurer"><span class="opFace" style="background:linear-gradient(135deg,#9e743f,#5c3f1d);">A</span>ADVENTURER<small>Backpack, vest, bad intentions.</small></button>
+                <button data-v="char_beach"><span class="opFace" style="background:linear-gradient(135deg,#3ab8c2,#186a7a);">B</span>BEACH<small>Wrong war, right attitude.</small></button>
+                <button data-v="char_king"><span class="opFace" style="background:linear-gradient(135deg,#c2a53a,#7a6518);">♛</span>WARLORD<small>A crown counts as headgear.</small></button>
+                <button data-v="char_astronaut"><span class="opFace" style="background:linear-gradient(135deg,#e8ecf2,#7a8494);">☾</span>ASTRONAUT<small>Wrong atmosphere entirely.</small></button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- SETTINGS -->
+        <div class="menuPanel" id="panel-settings">
+          <div class="loadoutGrid" style="grid-template-columns:1fr 1fr;max-width:1000px;">
+            <section class="lobbyPanel"><h3>CONTROLS &amp; AIM</h3><div class="settingsList">
+              <label>AIM SENSITIVITY &nbsp;<input type="range" id="sensRange" min="50" max="160" value="100"> <span id="sensVal">100%</span></label>
+              <label>FIELD OF VIEW &nbsp;<input type="range" id="fovRange" min="-8" max="14" value="0"> <span id="fovVal">74</span></label>
+              <label>HUD SCALE &nbsp;<input type="range" id="hudScale" min="80" max="130" value="100"> <span id="hudScaleVal">100%</span></label>
+              <button id="aaBtn" type="button">AUTO AIM: ON</button>
+              <button id="tpsBtn" type="button">CAMERA: FIRST PERSON</button>
+              <button id="invYBtn" type="button">INVERT LOOK Y: OFF</button>
+              <button id="rmBtn" type="button">REDUCED MOTION: OFF</button>
+              <div>Mouse moves your gun target — click the game once to capture the mouse, then move it to aim. AUTO AIM locks your crosshair onto the nearest hostile in front of you while you fire or ADS, snaps on when you aim down sights, and bends shots that pass close. Turn it off here for pure manual aim.</div>
+              <div>WASD move · Mouse aim · Click fire · RMB ADS · R reload · Shift sprint · Space jump · C crouch/slide · G frag · X airstrike · T camera · Tab scoreboard · P pause · M mute</div>
+            </div></section>
+            <section class="lobbyPanel"><h3>AUDIO &amp; GRAPHICS</h3><div class="settingsList">
+              <button id="muteBtn" type="button">SOUND: ON</button>
+              <button id="qualBtn" type="button">GRAPHICS: HIGH</button>
+              <button id="fpsBtn" type="button">FPS OVERLAY: OFF</button>
+              <label>MASTER VOLUME &nbsp;<input type="range" id="volMaster" min="0" max="100" value="100"> <span id="volMasterVal">100%</span></label>
+              <label>EFFECTS VOLUME &nbsp;<input type="range" id="volSfx" min="0" max="100" value="100"> <span id="volSfxVal">100%</span></label>
+              <label>AMBIENCE VOLUME &nbsp;<input type="range" id="volAmb" min="0" max="100" value="100"> <span id="volAmbVal">100%</span></label>
+              <label>MUSIC VOLUME &nbsp;<input type="range" id="volMus" min="0" max="100" value="80"> <span id="volMusVal">80%</span></label>
+              <label>RADIO VOLUME &nbsp;<input type="range" id="volVox" min="0" max="100" value="100"> <span id="volVoxVal">100%</span></label>
+              <label>RENDER SCALE &nbsp;<input type="range" id="rsRange" min="55" max="100" value="100"> <span id="rsVal">100%</span></label>
+              <div>Graphics LOW drops resolution and shadows for weaker phones. Render Scale sharpens or softens the 3D view on its own — the game also auto-scales if the frame rate dips. Sound is synthesised in-game — no downloads.</div>
+            </div></section>
+          </div>
+        </div>
+
+        <!-- PROFILE -->
+        <div class="menuPanel" id="panel-profile">
+          <div class="loadoutGrid" style="grid-template-columns:1fr 1fr;max-width:1000px;">
+            <section class="lobbyPanel"><h3>OPERATOR PROFILE</h3>
+              <div class="careerPanel" style="margin:0;">
+                <div class="cpHead"><span id="cpName">OPERATOR · LUCKYWEMO</span><span id="cpLevel">LEVEL 1</span></div>
+                <div class="xpTrack"><div id="xpFill"></div></div>
+                <div class="cpStats"><span>XP <b id="cpXp">0</b></span><span>MATCHES <b id="cpMatches">0</b></span><span>WINS <b id="cpWins">0</b></span><span>ELIMS <b id="cpKills">0</b></span><span>HEADSHOTS <b id="cpHeads">0</b></span><span>K/D <b id="cpKd">—</b></span></div>
+                <div class="cpNote">Session career — XP, levels, challenges and unlocks build across matches while this page stays open. Levels unlock guns and operators in Loadout / Operators.</div>
+              </div>
+              <div class="acctRow"><div><div class="acctRowT" id="acctStatusT">PLAYING AS GUEST</div><div class="acctRowS" id="acctStatusS">Progress lasts for this session only — link X to save it.</div></div><button type="button" class="miniBtn" id="linkBtn">LINK X ACCOUNT</button></div>
+            </section>
+            <section class="lobbyPanel"><h3>SESSION CHALLENGES</h3><div id="chalList"></div>
+              <h3 style="margin-top:12px;">UNLOCKS</h3><p class="panelSub" style="margin:0;">Level 2 → RUS SMG, BY15, Recon · Level 3 → DL Q33, Heavy · Level 4 → Ghost. Earn XP from elims, headshots and wins.</p>
+            </section>
+          </div>
+        </div>
+
+        <!-- RANKS / LEADERBOARD -->
+        <div class="menuPanel" id="panel-leader">
+          <div class="loadoutGrid" style="grid-template-columns:1fr;max-width:860px;">
+            <section class="lobbyPanel"><h3>LEADERBOARD <span class="lbLocal">LOCAL</span></h3>
+              <p class="panelSub">Real players synced to this server, ranked by career XP. Only accounts that have saved progress appear — no fabricated entries.</p>
+              <div id="lbRows" class="lbRows"><div class="lbEmpty">Loading…</div></div>
+            </section>
+          </div>
+        </div>
+
+        <!-- GUIDE -->
+        <div class="menuPanel" id="panel-guide">
+          <div class="loadoutGrid" style="grid-template-columns:1fr 1fr;max-width:1000px;">
+            <section class="lobbyPanel"><h3>HOW TO PLAY</h3><p class="panelSub">The full loop, like every proper shooter: sign in or play as guest → Boot Camp → lobby → pick mode, map and loadout → Deploy → briefing &amp; countdown → play the objective → rewards and XP → level up and unlock.</p>
+              <div class="guideSteps">
+                <div><b>MOVE &amp; FIGHT</b>WASD / left stick to move · mouse / drag to aim · click / FIRE to shoot · right-click / ADS to aim down sights · R reloads · Shift sprint · Space jump · C crouch &amp; slide · G frag · 1–4 swap guns.</div>
+                <div><b>WIN THE MODE</b>TDM first to 40 · Domination holds A·B·C · Hardpoint holds the rotating hill to 150 · Gun Game upgrades your gun per kill · Duel is 1v1 to 10 · Mini Royale is last one standing in a shrinking zone · Waves is survival against the clock.</div>
+                <div><b>STREAKS</b>3 eliminations without going down calls a UAV (hostiles on the minimap) · 5 calls an airstrike [X]. Tab opens the scoreboard · P pauses.</div>
+              </div>
+            </section>
+            <section class="lobbyPanel"><h3>TRAINING &amp; ACCOUNT</h3><p class="panelSub">New here? Boot Camp on the Training Yard teaches movement, aim, reloads and streaks in about two minutes and pays +100 XP. Guests keep XP and unlocks for this session only — sign in with X to keep your callsign, level and unlocks on your account.</p>
+              <div class="guideBtns">
+                <button type="button" id="guideTutBtn">▶ &nbsp;REPLAY BOOT CAMP — FIRING RANGE</button>
+                <button type="button" id="guideLinkBtn">𝕏 &nbsp;LINK X ACCOUNT — SAVE PROGRESS</button>
+              </div>
+              <h3 style="margin-top:14px;">FROM THE LOBBY</h3>
+              <p class="panelSub" style="margin:0;">PLAY picks the match · LOADOUT builds your gun, attachments, perk and frags · OPERATORS picks who you drop as · SETTINGS tunes aim, FOV, sound and graphics · PROFILE tracks XP, levels, challenges and unlocks.</p>
+            </section>
+          </div>
+        </div>
+
+        <footer class="lobbyFooter">
+          <div class="lfSummary"><div class="lfChips"><span class="lfChip" id="lfChipMode">TEAM DEATHMATCH</span><span class="lfChip" id="lfChipMap">TRAINING YARD</span><span class="lfChip dim" id="lfChipDiff">REGULAR</span><span class="lfChip dim" id="lfChipWeap">M4</span></div><div class="lfLine" id="lfLine">TEAM DEATHMATCH <span>·</span> TRAINING YARD</div><div class="lfHint">Briefing → loading → spawn → countdown. Check Loadout and Operators before you drop.</div></div>
+          <div class="deployWrap"><button class="bigBtn" id="startBtn">▶ &nbsp;DEPLOY</button><div class="deployHint">ENTER ↵ deploys · double-click a featured card for instant drop</div></div>
+        </footer>
+      </div>
+    </div>
+
+    <!-- End card -->
+    <div class="overlay" id="endOverlay" style="display:none;">
+      <div class="card" id="endCard">
+        <div style="font-size:11px;letter-spacing:.28em;font-weight:900;color:var(--accent)">LUCKYMILITIA · MATCH COMPLETE</div><h1 id="endTitle">VICTORY</h1>
+        <p class="sub" id="endSub">You held the line until the clock ran out.</p>
+        <div class="statRow">
+          <div class="stat"><div class="v" id="stScore">0</div><div class="k">SCORE</div></div>
+          <div class="stat"><div class="v" id="stKills">0</div><div class="k">ELIMINATIONS</div></div>
+          <div class="stat"><div class="v" id="stWave">1</div><div class="k">WAVE REACHED</div></div>
+          <div class="stat"><div class="v" id="stAcc">0%</div><div class="k">ACCURACY</div></div>
+          <div class="stat"><div class="v" id="stHeads">0</div><div class="k">HEADSHOTS</div></div>
+          <div class="stat"><div class="v" id="stStreak">0</div><div class="k">BEST STREAK</div></div>
+        </div>
+        <div id="endCareer">
+          <div class="ecGrade"><div id="ecGradeLetter">S</div><div><div class="ecLbl">MATCH GRADE</div><div id="ecGradeTxt" style="font-weight:800;font-size:13px;">Flawless run</div></div></div>
+          <div class="ecXp"><div class="ecLbl">XP EARNED <b id="ecXpNum">+0</b> · <span id="ecLevelTxt">LEVEL 1</span></div><div class="xpTrack"><div id="ecXpFill"></div></div><div class="ecLbl" id="ecNextTxt">Next level progress</div></div>
+        </div>
+        <div id="endRewards"></div>
+        <button class="bigBtn" id="againBtn">↻ &nbsp;PLAY AGAIN</button>
+        <button class="ghostBtn" id="lobbyBtn">CHANGE MODE / MAP / LOADOUT</button>
+      </div>
+    </div>
+
+    <!-- Pause overlay -->
+    <div class="overlay" id="pauseOverlay">
+      <div class="card">
+        <div style="font-size:11px;letter-spacing:.28em;font-weight:900;color:var(--accent)">LUCKYMILITIA · MATCH PAUSED</div>
+        <h1>PAUSED</h1>
+        <p class="sub" id="pauseSub">Take a breath. The clock is stopped.</p>
+        <button class="bigBtn" id="resumeBtn">▶ &nbsp;RESUME</button>
+        <button class="ghostBtn" id="restartBtn">↻ &nbsp;RESTART MATCH</button>
+        <button class="ghostBtn" id="quitBtn">CHANGE MODE / MAP / LOADOUT</button>
+      </div>
+    </div>
+
+    <!-- ===== v12 FRONT DOOR: opening screen ===== -->
+    <div id="bootOverlay">
+      <div class="bootTop">
+        <div class="bootBrand"><img class="bootEmblem" src="/assets/logo.webp" alt="LuckyMilitia emblem"><div><div class="bootBrandName">LUCKY<span>MILITIA</span></div><div class="bootBrandSub">TACTICAL FPS · BROWSER EDITION</div></div></div>
+        <div class="bootVer">SEASON 1 · v1.2</div>
+      </div>
+      <div class="bootMain">
+        <div class="bootHero">
+          <span class="bootSeason">SEASON 1 — FIRST DROP · 13 MODES · 11 MAPS · 4 GUNS</span>
+          <h1 class="bootTitle">LUCKY<span>MILITIA</span></h1>
+          <p class="bootTag">A complete tactical FPS that runs in your browser. Run Boot Camp, build your loadout, pick a mode and deploy against the militia — no download, no install.</p>
+          <div class="bootChipsLbl">POPULAR NOW — TAP TO PRE-SELECT YOUR MATCH</div>
+          <div class="bootChips">
+            <button type="button" class="popChip" data-mode="tdm" data-map="yard">TEAM DEATHMATCH · TRAINING YARD<b>5v5 VS BOTS</b></button>
+            <button type="button" class="popChip" data-mode="dom" data-map="docks">DOMINATION · DOCKS<b>VS BOTS</b></button>
+            <button type="button" class="popChip" data-mode="royale" data-map="region">MINI ROYALE · REGION ZERO<b>9 FIGHTERS</b></button>
+          </div>
+        </div>
+        <div class="authCard">
+          <div id="authMain">
+            <div class="authTitle">GET IN THE FIGHT</div>
+            <p class="authSub">Pick a callsign and deploy — guest play is instant.</p>
+            <label class="fldLbl" for="guestName">CALLSIGN</label>
+            <input id="guestName" type="text" maxlength="16" value="Luckywemo" autocomplete="off">
+            <button type="button" class="bigBtn" id="guestBtn">▶ &nbsp;DEPLOY AS GUEST</button>
+            <div class="authDiv"><span>OR SIGN IN</span></div>
+            <button type="button" class="xBtn" id="xBtn"><span class="xMark">𝕏</span> CONTINUE WITH X</button>
+            <p class="authNote" id="authNote">Guests play right away — XP, levels and unlocks last for this session only. Sign in with X to save your progress, and your @handle pre-fills your callsign. Google, Discord and Email arrive with the full account launch.</p>
+          </div>
+          <div id="authBoot" style="display:none;">
+            <div class="authTitle">DEPLOYING OPERATOR…</div>
+            <div class="bootTrack"><div id="bootFill"></div></div>
+            <div class="bootStage" id="bootStage">CONNECTING</div>
+            <p class="authNote" id="bootNote">First run downloads every map, prop and weapon — after that it's cached and the lobby loads instantly.</p>
+          </div>
+        </div>
+      </div>
+      <div class="bootFoot">
+        <div class="bootLinks">
+          <button type="button" data-link="privacy">PRIVACY</button>
+          <button type="button" data-link="terms">TERMS</button>
+          <button type="button" data-link="support">SUPPORT</button>
+          <button type="button" data-link="discord">DISCORD</button>
+        </div>
+        <div class="bootCopy">© 2026 LUCKYMILITIA · FREE TO PLAY IN YOUR BROWSER</div>
+      </div>
+    </div>
+
+    <!-- ===== v12: X authorization (mirrors the real X consent screen) ===== -->
+    <div id="acctOverlay">
+      <div class="acctCard">
+        <div class="acctX">𝕏</div>
+        <div id="acctStep1">
+          <h3>Authorize LuckyMilitia</h3>
+          <p class="acctApp"><img src="/assets/logo.webp" alt="LuckyMilitia emblem"><span><b>LuckyMilitia</b> wants to access your X account — read-only, for your profile and callsign.</span></p>
+          <div class="acctScope"><div class="asT">THIS APP WILL BE ABLE TO</div><div>✓ Read your profile — name, @handle and avatar <span>(users.read)</span></div><div>✓ See posts you can view <span>(tweet.read)</span></div><div class="no">✕ Never post, follow, like or message for you</div></div>
+          <label class="fldLbl" for="xHandle">YOUR X USERNAME</label>
+          <div class="xHandleWrap"><span>@</span><input id="xHandle" type="text" maxlength="15" placeholder="yourhandle" autocomplete="off"></div>
+          <p class="acctFine">In the full release, authorizing hands you to x.com and back — LuckyMilitia never sees your X password, and you can revoke access any time in X Settings → Apps. This preview build completes sign-in inside the page: no password is asked for and nothing leaves your device.</p>
+          <button type="button" class="xBtn" id="xAuthBtn">AUTHORIZE ON X</button>
+          <button type="button" class="ghostBtn" id="xCancel">CANCEL</button>
+        </div>
+        <div id="acctStep2" style="display:none;">
+          <h3 id="xWelcome">Signed in with X</h3>
+          <p class="acctSub2">Your @handle becomes your callsign — edit it if you want a different in-game name.</p>
+          <label class="fldLbl" for="xName">CALLSIGN</label>
+          <input id="xName" type="text" maxlength="16" autocomplete="off">
+          <button type="button" class="bigBtn" id="xGo" style="margin-top:12px;">ENTER LUCKYMILITIA ▸</button>
+          <p class="acctFine" id="xLinkNote" style="display:none;">Linking keeps everything you already earned as a guest — XP, level, challenges and unlocks carry over to your account.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== v12: Boot camp intro briefing ===== -->
+    <div id="introOverlay">
+      <div class="introCard">
+        <div class="introArt"><img src="/assets/soldier-poster.webp" alt="LuckyMilitia operator poster — soldier in tactical gear holding a rifle"></div>
+        <div class="introBody">
+          <div class="introEyebrow">FIRST DEPLOYMENT · BOOT CAMP</div>
+          <h2>WELCOME TO THE <span>MILITIA</span></h2>
+          <p class="introQuote">“Two minutes on my range, recruit, and you'll move, aim and reload like you mean it. Then the real fight.”<br><b>— SGT. VANCE, RANGE INSTRUCTOR</b></p>
+          <div class="introSteps">
+            <div><b>1 · MOVE</b>WASD / left stick — Shift sprints, Space jumps, C crouches and slides into cover.</div>
+            <div><b>2 · AIM &amp; FIRE</b>Mouse aims, right-click / ADS zooms in tight, click / FIRE shoots. Headshots hit hardest.</div>
+            <div><b>3 · RELOAD &amp; STREAKS</b>R reloads · G throws a frag · a 3 streak calls the UAV · a 5 streak calls the airstrike [X].</div>
+            <div><b>4 · PLAY THE OBJECTIVE</b>Every mode wins differently — capture the points, hold the hill, or be the last one standing.</div>
+          </div>
+          <div class="introReward">COMPLETE BOOT CAMP → <b>+100 XP</b> · M4 CONFIRMED · FIRST MATCH UNLOCKED</div>
+          <button type="button" class="bigBtn" id="tutStartBtn">▶ &nbsp;START BOOT CAMP</button>
+          <button type="button" class="ghostBtn" id="tutSkipBtn">SKIP — STRAIGHT TO THE LOBBY</button>
+          <p class="introNote">You can replay Boot Camp any time from the GUIDE tab in the lobby.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== v12: Boot camp complete ===== -->
+    <div id="tutDoneOverlay">
+      <div class="card">
+        <div class="introEyebrow">BOOT CAMP COMPLETE</div>
+        <h1>YOU'RE <span>CLEARED HOT</span></h1>
+        <p class="sub">Range training finished, <b id="tutDoneName">Luckywemo</b>. Your rewards are on your operator card — now pick a mode and deploy for real.</p>
+        <div id="tutRewards"><span>+100 XP</span><span>M4 · ASSAULT RIFLE</span><span>FIRST MATCH · TDM — TRAINING YARD</span></div>
+        <button type="button" class="bigBtn" id="tutMatchBtn">▶ &nbsp;PLAY FIRST MATCH</button>
+        <button type="button" class="ghostBtn" id="tutLobbyBtn">GO TO LOBBY</button>
+      </div>
+    </div>
+
+    <div id="lmToast" role="status"></div>
+
+    <div id="errBox"></div>
+
+    
+    
+  
+    <script src="/vendor/three.min.js"></script>
+  <script src="/vendor/gltf-loader.min.js"></script>
+    <script src="/src/game.js"></script>
+  </body>
+</html>

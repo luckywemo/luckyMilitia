@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "note": "All Lucky Militia SFX are procedurally synthesized via Web Audio API in src/game.js ('file': null, 'license': 'original-procedural'). Lobby music additionally ships 5 licensed MP3 files under assets/audio/ (Kevin MacLeod, CC-BY 3.0 — see AUDIO_LICENSES.md).",
+  "license_default": "original-procedural",
+  "categories": {
+    "weapons": [
+      { "id": "weap.m4.shot", "fn": "sWeaponShot", "bus": "sfx", "spatial": false, "loop": false, "priority": "high", "notes": "layered report: noise body + mech + tail; identity pitch w.snd=2600" },
+      { "id": "weap.smg.shot", "fn": "sWeaponShot", "bus": "sfx", "spatial": false, "loop": false, "priority": "high", "notes": "w.snd=3200, crisper crack" },
+      { "id": "weap.sniper.shot", "fn": "sWeaponShot", "bus": "sfx", "spatial": false, "loop": false, "priority": "high", "notes": "w.snd=1500, deep boom" },
+      { "id": "weap.shotgun.shot", "fn": "sWeaponShot", "bus": "sfx", "spatial": false, "loop": false, "priority": "high", "notes": "w.snd=1100, wide blast" },
+      { "id": "weap.pistol.shot", "fn": "sWeaponShot", "bus": "sfx", "spatial": false, "loop": false, "priority": "high", "notes": "w.snd=1900, snappy pop" },
+      { "id": "weap.enemy.shot", "fn": "sShot", "bus": "sfx", "spatial": true, "loop": false, "priority": "medium", "maxDist": 58, "notes": "panner + occlusion + per-weapon factor wf" },
+      { "id": "weap.empty", "fn": "sEmpty", "bus": "sfx", "spatial": false, "loop": false, "priority": "high" },
+      { "id": "weap.reload.rifle", "fn": "sReload", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium", "notes": "mag out/in/bolt, scaled to G.reloadDur" },
+      { "id": "weap.reload.shotgun", "fn": "sReload", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium", "notes": "4 staged shell loads + pump" },
+      { "id": "weap.reload.sniper", "fn": "sReload", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium", "notes": "mag cycle + bolt work, ~2s" },
+      { "id": "weap.draw", "fn": "sDraw", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium" },
+      { "id": "weap.ads", "fn": "sAds", "bus": "sfx", "spatial": false, "loop": false, "priority": "low" },
+      { "id": "weap.casing", "fn": "sShell", "bus": "sfx", "spatial": false, "loop": false, "priority": "low", "notes": "60% chance, double-bounce brass tink, right-panned" },
+      { "id": "weap.melee", "fn": "sMeleeW", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium" }
+    ],
+    "movement": [
+      { "id": "step.concrete", "fn": "sStepSurf", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium" },
+      { "id": "step.dirt", "fn": "sStepSurf", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium" },
+      { "id": "step.sand", "fn": "sStepSurf", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium" },
+      { "id": "step.grass", "fn": "sStepSurf", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium" },
+      { "id": "step.metal", "fn": "sStepSurf", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium", "notes": "thud + ring partial" },
+      { "id": "step.wood", "fn": "sStepSurf", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium", "notes": "thud + knock" },
+      { "id": "step.snow", "fn": "sStepSurf", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium", "notes": "thud + crunch hiss" },
+      { "id": "step.stone", "fn": "sStepSurf", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium" },
+      { "id": "step.enemy", "fn": "sEnemyStep", "bus": "sfx", "spatial": true, "loop": false, "priority": "low", "maxDist": 15 },
+      { "id": "move.jump", "fn": "sJump", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium" },
+      { "id": "move.land", "fn": "sLand", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium" },
+      { "id": "move.slide", "fn": "sSlide", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium" }
+    ],
+    "explosions": [
+      { "id": "nade.pin", "fn": "sPin", "bus": "sfx", "spatial": false, "loop": false, "priority": "high" },
+      { "id": "nade.throw", "fn": "sThrow", "bus": "sfx", "spatial": false, "loop": false, "priority": "medium" },
+      { "id": "nade.bounce", "fn": "sNadeTick", "bus": "sfx", "spatial": true, "loop": false, "priority": "low", "maxDist": 24 },
+      { "id": "boom.close", "fn": "sBoomAt", "bus": "sfx", "spatial": true, "loop": false, "priority": "high", "maxDist": 70, "notes": "LF blast + sub sweep + debris ticks" },
+      { "id": "impact.metal", "fn": "sImpact", "bus": "sfx", "spatial": true, "loop": false, "priority": "low", "maxDist": 44 },
+      { "id": "impact.concrete", "fn": "sImpact", "bus": "sfx", "spatial": true, "loop": false, "priority": "low", "maxDist": 44 },
+      { "id": "impact.wood", "fn": "sImpact", "bus": "sfx", "spatial": true, "loop": false, "priority": "low", "maxDist": 44 },
+      { "id": "impact.dirt", "fn": "sImpact", "bus": "sfx", "spatial": true, "loop": false, "priority": "low", "maxDist": 44 }
+    ],
+    "radio": [
+      { "id": "radio.go", "fn": "sRadio", "bus": "vox", "spatial": false, "loop": false, "priority": "high", "notes": "GO! — 1 burst" },
+      { "id": "radio.obj", "fn": "sRadio", "bus": "vox", "spatial": false, "loop": false, "priority": "high", "notes": "objective secured — 3 bursts" },
+      { "id": "radio.warn", "fn": "sRadio", "bus": "vox", "spatial": false, "loop": false, "priority": "high", "notes": "enemy flag / match point / OT / airstrike" },
+      { "id": "radio.ack", "fn": "sRadio", "bus": "vox", "spatial": false, "loop": false, "priority": "medium" }
+    ],
+    "ambience": [
+      { "id": "amb.wind", "fn": "setAmbience", "bus": "amb", "spatial": false, "loop": true, "priority": "low" },
+      { "id": "amb.desert", "fn": "setAmbience", "bus": "amb", "spatial": false, "loop": true, "priority": "low" },
+      { "id": "amb.blizzard", "fn": "setAmbience", "bus": "amb", "spatial": false, "loop": true, "priority": "low" },
+      { "id": "amb.harbor", "fn": "setAmbience", "bus": "amb", "spatial": false, "loop": true, "priority": "low" },
+      { "id": "amb.sea", "fn": "setAmbience", "bus": "amb", "spatial": false, "loop": true, "priority": "low" },
+      { "id": "ambx.bird", "fn": "ambExtras", "bus": "amb", "spatial": false, "loop": false, "priority": "low", "maps": ["yard", "raid", "valley", "region"] },
+      { "id": "ambx.gull", "fn": "ambExtras", "bus": "amb", "spatial": false, "loop": false, "priority": "low", "maps": ["docks", "shipment"] },
+      { "id": "ambx.mach", "fn": "ambExtras", "bus": "amb", "spatial": false, "loop": false, "priority": "low", "maps": ["rust", "dome", "docks"] },
+      { "id": "ambx.war", "fn": "ambExtras", "bus": "amb", "spatial": false, "loop": false, "priority": "low", "maps": ["yard", "dust", "docks", "raid", "rust", "shipment", "nuke", "valley", "region"] }
+    ],
+    "ui": [
+      { "id": "ui.click", "fn": "sUIClick", "bus": "sfx", "spatial": false, "loop": false, "priority": "low", "notes": "menu overlays only" },
+      { "id": "ui.hover", "fn": "sUIHover", "bus": "sfx", "spatial": false, "loop": false, "priority": "low", "notes": "desktop only" },
+      { "id": "ui.hit", "fn": "sHit", "bus": "sfx", "spatial": false, "loop": false, "priority": "high" },
+      { "id": "ui.headshot", "fn": "sHead", "bus": "sfx", "spatial": false, "loop": false, "priority": "high" },
+      { "id": "ui.kill", "fn": "sKill", "bus": "sfx", "spatial": false, "loop": false, "priority": "high" },
+      { "id": "ui.hurt", "fn": "sHurt", "bus": "sfx", "spatial": false, "loop": false, "priority": "high" },
+      { "id": "ui.countdown", "fn": "sBeep", "bus": "sfx", "spatial": false, "loop": false, "priority": "high" },
+      { "id": "ui.victory", "fn": "sBeep", "bus": "sfx", "spatial": false, "loop": false, "priority": "high", "notes": "triad arpeggio stinger" },
+      { "id": "ui.defeat", "fn": "sBeep", "bus": "sfx", "spatial": false, "loop": false, "priority": "high", "notes": "falling two-note stinger" }
+    ],
+    "music": [
+      { "id": "mus.lobby.prelude_and_action", "file": "assets/audio/war_prelude_and_action.mp3", "license": "CC-BY-3.0 Kevin MacLeod (incompetech.com)", "bus": "mus", "spatial": false, "loop": false, "priority": "low", "notes": "lobby rotation track" },
+      { "id": "mus.lobby.hitman", "file": "assets/audio/war_hitman.mp3", "license": "CC-BY-3.0 Kevin MacLeod (incompetech.com)", "bus": "mus", "spatial": false, "loop": false, "priority": "low", "notes": "lobby rotation track" },
+      { "id": "mus.lobby.volatile_reaction", "file": "assets/audio/war_volatile_reaction.mp3", "license": "CC-BY-3.0 Kevin MacLeod (incompetech.com)", "bus": "mus", "spatial": false, "loop": false, "priority": "low", "notes": "lobby rotation track" },
+      { "id": "mus.lobby.clenched_teeth", "file": "assets/audio/war_clenched_teeth.mp3", "license": "CC-BY-3.0 Kevin MacLeod (incompetech.com)", "bus": "mus", "spatial": false, "loop": false, "priority": "low", "notes": "lobby rotation track" },
+      { "id": "mus.lobby.dangerous", "file": "assets/audio/war_dangerous.mp3", "license": "CC-BY-3.0 Kevin MacLeod (incompetech.com)", "bus": "mus", "spatial": false, "loop": false, "priority": "low", "notes": "lobby rotation track" },
+      { "id": "mus.lobby.fallback_seq", "fn": "mqSeqStart", "bus": "mus", "spatial": false, "loop": true, "priority": "low", "notes": "procedural 4-track sequencer — offline fallback when MP3s fail" },
+      { "id": "mus.tense", "fn": "setMusic('tense')", "bus": "mus", "spatial": false, "loop": true, "priority": "low", "notes": "54Hz pulse, prematch/countdown" },
+      { "id": "mus.combat", "fn": "setMusic('combat')", "bus": "mus", "spatial": false, "loop": true, "priority": "low", "notes": "quiet drone swell" },
+      { "id": "mus.sting.win", "fn": "sSting(true)", "bus": "sfx", "spatial": false, "loop": false, "priority": "low", "notes": "major brass rise + resolve" },
+      { "id": "mus.sting.lose", "fn": "sSting(false)", "bus": "sfx", "spatial": false, "loop": false, "priority": "low", "notes": "minor descent + low boom" },
+      { "id": "mus.levelup", "fn": "sLevelUp", "bus": "sfx", "spatial": false, "loop": false, "priority": "low" }
+    ]
+  },
+  "quality": {
+    "LOW": { "voiceCap": 14 },
+    "MEDIUM": { "voiceCap": 20 },
+    "HIGH": { "voiceCap": 28 },
+    "touch": { "voiceCap": 12 }
+  },
+  "buses": ["master", "sfx", "amb", "mus", "vox"],
+  "persistence": "st.vol = {m: master, s: sfx, a: amb, mu: mus, v: vox}"
+}

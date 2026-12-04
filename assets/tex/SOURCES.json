@@ -1,0 +1,74 @@
+[
+ {
+  "id": "Asphalt033",
+  "save": "asphalt",
+  "license": "CC0",
+  "credit": "ambientCG.com"
+ },
+ {
+  "id": "Ground054",
+  "save": "sand",
+  "license": "CC0",
+  "credit": "ambientCG.com"
+ },
+ {
+  "id": "Ground111",
+  "save": "dirt",
+  "license": "CC0",
+  "credit": "ambientCG.com"
+ },
+ {
+  "id": "CorrugatedSteel005",
+  "save": "metalcorr",
+  "license": "CC0",
+  "credit": "ambientCG.com"
+ },
+ {
+  "id": "Planks037A",
+  "save": "woodplanks",
+  "license": "CC0",
+  "credit": "ambientCG.com"
+ },
+ {
+  "id": "Fabric086",
+  "save": "fabric",
+  "license": "CC0",
+  "credit": "ambientCG.com"
+ },
+ {
+  "id": "Grass005",
+  "save": "grass",
+  "license": "CC0",
+  "credit": "ambientCG.com"
+ },
+ {
+  "id": "Snow015",
+  "save": "snow",
+  "license": "CC0",
+  "credit": "ambientCG.com"
+ },
+ {
+  "id": "Rock063",
+  "save": "rock",
+  "license": "CC0",
+  "credit": "ambientCG.com"
+ },
+ {
+  "id": "Concrete046",
+  "save": "concrete2",
+  "license": "CC0",
+  "credit": "ambientCG.com"
+ },
+ {
+  "id": "Metal032",
+  "save": "metalplate",
+  "license": "CC0",
+  "credit": "ambientCG.com"
+ },
+ {
+  "id": "Gravel023",
+  "save": "gravel",
+  "license": "CC0",
+  "credit": "ambientCG.com"
+ }
+]

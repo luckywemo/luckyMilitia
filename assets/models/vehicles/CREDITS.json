@@ -1,0 +1,19 @@
+{
+ "source": "Poly.pizza creators (Quaternius / Kenney mirrors)",
+ "license": "CC0-1.0",
+ "note": "Street + military vehicles placed as map props via vehProp(); sol_* are Quaternius rigged characters (reference/spare rigs)",
+ "assets": [
+  {"id": "car_0", "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "car_1", "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "car_3", "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "car_4", "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "car_5", "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "truck_0", "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "truck_1", "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "truck_2", "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "truck_3", "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "sol_0", "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "sol_1", "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "sol_2", "source": "https://poly.pizza", "license": "CC0-1.0"}
+ ]
+}

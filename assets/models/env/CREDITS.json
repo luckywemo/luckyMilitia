@@ -1,0 +1,121 @@
+{
+ "source": "Poly Haven (polyhaven.com)",
+ "license": "CC0-1.0",
+ "assets": [
+  {
+   "id": "ammo_box",
+   "source": "https://polyhaven.com/a/ammo_box",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "Barrel_01",
+   "source": "https://polyhaven.com/a/Barrel_01",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "Barrel_02",
+   "source": "https://polyhaven.com/a/Barrel_02",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "barrel_03",
+   "source": "https://polyhaven.com/a/barrel_03",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "barrel_stove",
+   "source": "https://polyhaven.com/a/barrel_stove",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "cardboard_box_01",
+   "source": "https://polyhaven.com/a/cardboard_box_01",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "CheeseBox_01",
+   "source": "https://polyhaven.com/a/CheeseBox_01",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "concrete_road_barrier_02",
+   "source": "https://polyhaven.com/a/concrete_road_barrier_02",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "covered_car",
+   "source": "https://polyhaven.com/a/covered_car",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "dead_quiver_trunk",
+   "source": "https://polyhaven.com/a/dead_quiver_trunk",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "dead_tree_trunk_02",
+   "source": "https://polyhaven.com/a/dead_tree_trunk_02",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "hand_truck",
+   "source": "https://polyhaven.com/a/hand_truck",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "industrial_pastic_container",
+   "source": "https://polyhaven.com/a/industrial_pastic_container",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "industrial_storage_cart",
+   "source": "https://polyhaven.com/a/industrial_storage_cart",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "metal_toolbox",
+   "source": "https://polyhaven.com/a/metal_toolbox",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "modular_chainlink_fence",
+   "source": "https://polyhaven.com/a/modular_chainlink_fence",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "modular_pipes",
+   "source": "https://polyhaven.com/a/modular_pipes",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "old_tyre",
+   "source": "https://polyhaven.com/a/old_tyre",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "pine_tree_01",
+   "source": "https://polyhaven.com/a/pine_tree_01",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "plastic_crate_02",
+   "source": "https://polyhaven.com/a/plastic_crate_02",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "plastic_crate_03",
+   "source": "https://polyhaven.com/a/plastic_crate_03",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "street_lamp_01",
+   "source": "https://polyhaven.com/a/street_lamp_01",
+   "license": "CC0-1.0"
+  },
+  {
+   "id": "tree_stump_01",
+   "source": "https://polyhaven.com/a/tree_stump_01",
+   "license": "CC0-1.0"
+  }
+ ]
+}

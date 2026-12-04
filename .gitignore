@@ -1,0 +1,27 @@
+node_modules/
+dist/
+.DS_Store
+.env
+data/
+fps-buildings-env-kit/
+
+# workspace docs — live outside the repo per AGENTS.local.md
+AGENTS.local.md
+DESIGN.md
+HACKATHON_BRIEF.md
+
+# QA artifacts & scratch
+/*.png
+shots/
+.tmp_*/
+sealed/
+asset-src/
+*.log
+pg.json
+ph_models.json
+carkit.html
+ppmodel.html
+assetview.html
+NUL
+.tmp_*
+/[0-9]*

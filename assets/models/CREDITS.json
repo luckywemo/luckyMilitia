@@ -1,0 +1,20 @@
+{
+ "source": "Quaternius (quaternius.com) via Poly.pizza",
+ "license": "CC0-1.0",
+ "note": "Bot character rigs — animated CharacterArmature skeletons; soldier.glb carries embedded weapon meshes, all other variants bolt operator rifle GLBs to the Wrist.R bone at build time. char_* files are the 'Ultimate Modular Men Pack' (11 characters, 24 clips each)",
+ "assets": [
+  {"id": "soldier",         "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "soldier_swat",    "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "soldier_green",   "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "char_punk",       "source": "https://poly.pizza/bundle/Ultimate-Animated-Character-Pack-ZiH8muWqwQ", "license": "CC0-1.0"},
+  {"id": "char_casual",     "source": "https://poly.pizza/bundle/Ultimate-Animated-Character-Pack-ZiH8muWqwQ", "license": "CC0-1.0"},
+  {"id": "char_hoodie",     "source": "https://poly.pizza/bundle/Ultimate-Animated-Character-Pack-ZiH8muWqwQ", "license": "CC0-1.0"},
+  {"id": "char_worker",     "source": "https://poly.pizza/bundle/Ultimate-Animated-Character-Pack-ZiH8muWqwQ", "license": "CC0-1.0"},
+  {"id": "char_farmer",     "source": "https://poly.pizza/bundle/Ultimate-Animated-Character-Pack-ZiH8muWqwQ", "license": "CC0-1.0"},
+  {"id": "char_suit",       "source": "https://poly.pizza/bundle/Ultimate-Animated-Character-Pack-ZiH8muWqwQ", "license": "CC0-1.0"},
+  {"id": "char_adventurer", "source": "https://poly.pizza/bundle/Ultimate-Animated-Character-Pack-ZiH8muWqwQ", "license": "CC0-1.0"},
+  {"id": "char_beach",      "source": "https://poly.pizza/bundle/Ultimate-Animated-Character-Pack-ZiH8muWqwQ", "license": "CC0-1.0"},
+  {"id": "char_king",       "source": "https://poly.pizza/bundle/Ultimate-Animated-Character-Pack-ZiH8muWqwQ", "license": "CC0-1.0"},
+  {"id": "char_astronaut",  "source": "https://poly.pizza/bundle/Ultimate-Animated-Character-Pack-ZiH8muWqwQ", "license": "CC0-1.0"}
+ ]
+}

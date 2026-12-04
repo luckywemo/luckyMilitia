@@ -1,0 +1,7 @@
+Lobby operator: "Soldier (rigged)" by Grab3D
+https://grab3d.com/models/characters/soldier/
+License: CC0 (public domain). Optimized (WebP textures, simplified mesh) for the browser.
+
+Lobby weapons (weapon_*.glb): "Low-Poly Squad Kit" by Toolbench
+https://toolbenchdev.com/gamedev/cc0-game-assets/low-poly-squad-kit/
+License: CC0 1.0 Universal (public domain)

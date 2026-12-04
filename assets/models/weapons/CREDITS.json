@@ -1,0 +1,13 @@
+{
+ "source": "Quaternius (quaternius.com) via Poly.pizza",
+ "license": "CC0-1.0",
+ "note": "FPS viewmodel + world gun models; mirrored by poly.pizza static CDN",
+ "assets": [
+  {"id": "rifle",    "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "sniper",   "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "shotgun",  "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "smg",      "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "pistol",   "source": "https://poly.pizza", "license": "CC0-1.0"},
+  {"id": "revolver", "source": "https://poly.pizza", "license": "CC0-1.0"}
+ ]
+}
