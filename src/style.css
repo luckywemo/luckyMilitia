@@ -769,8 +769,9 @@
         .bootMain{grid-template-columns:minmax(0,1fr);align-items:start;overflow-y:auto;gap:16px;padding-top:2px;}
         .bootTag{font-size:14px;}
         .authCard{width:100%;}
-        .introCard{grid-template-columns:1fr;}
-        .introArt{height:180px;}
+        .introCard{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);}
+        .introArt{height:180px;min-height:0;}
+        .introBody{min-height:0;}
         .introSteps{grid-template-columns:1fr;}
       }
       @media (max-width:700px){
@@ -879,6 +880,117 @@
       }
     
       @media (max-width:360px){ .bootTop{gap:8px;} .bootBrand{min-width:0;gap:8px;} .bootBrandSub{letter-spacing:.14em;} .bootVer{font-size:9px;letter-spacing:.1em;padding:5px 7px;} }
+
+      /* ===== v14: ONE-PAGE OVERLAYS — on a phone every card must fit the screen
+         it opens on: no clipped buttons, no scrolling to reach controls. The
+         bounded .introBody above is the safety net; this pass removes the need. */
+
+      /* portrait phones: compress the briefing so art + all text + both buttons
+         fit one screen */
+      @media (max-width:700px) and (min-height:561px){
+        #introOverlay{padding:10px;}
+        .introBody{padding:14px 16px;}
+        .introEyebrow{font-size:9px;letter-spacing:.24em;}
+        .introBody h2{font-size:clamp(21px,6vw,28px);margin:4px 0 6px;}
+        .introQuote{font-size:12px;line-height:1.45;margin:0 0 10px;}
+        .introQuote b{font-size:10px;}
+        .introSteps{grid-template-columns:1fr 1fr;gap:6px;margin:0 0 10px;}
+        .introSteps div{padding:7px 9px;font-size:11px;line-height:1.35;}
+        .introSteps b{font-size:10px;}
+        .introReward{font-size:10.5px;padding:7px 10px;margin:0 0 10px;}
+        .introCard .bigBtn{min-height:46px;font-size:15px;padding:10px;}
+        .introCard .ghostBtn{min-height:42px;padding:8px;font-size:12px;}
+        .introNote{font-size:10.5px;margin:8px 0 0;}
+      }
+      /* short screens — landscape phones & any window under ~560px tall: the
+         poster moves to a full-height side column so it costs zero vertical
+         space, and every overlay compacts hard so buttons are on-screen */
+      @media (max-height:560px){
+        #introOverlay{padding:8px;}
+        .introCard{grid-template-columns:minmax(150px,32%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);max-height:96dvh;}
+        .introArt{height:auto;min-height:0;}
+        .introBody{padding:10px 14px;}
+        .introEyebrow{font-size:8.5px;letter-spacing:.2em;}
+        .introBody h2{font-size:19px;margin:3px 0 5px;}
+        .introQuote{font-size:10.5px;line-height:1.4;margin:0 0 7px;}
+        .introQuote b{font-size:9px;}
+        .introSteps{grid-template-columns:1fr 1fr;gap:5px;margin:0 0 7px;}
+        .introSteps div{padding:5px 8px;font-size:10px;line-height:1.3;}
+        .introSteps b{font-size:9px;margin-bottom:1px;}
+        .introReward{font-size:9.5px;padding:5px 9px;margin:0 0 7px;}
+        .introCard .bigBtn{min-height:38px;font-size:13px;padding:7px;}
+        .introCard .ghostBtn{min-height:34px;margin-top:6px;padding:6px;font-size:11px;}
+        .introNote{display:none;}
+        /* X account card */
+        .acctCard{padding:10px 16px;max-height:96dvh;}
+        .acctX{font-size:16px;}
+        .acctCard h3{font-size:15px;margin:4px 0 4px;}
+        .acctApp{font-size:10.5px;margin:0 0 6px;}
+        .acctApp img{width:28px;height:28px;}
+        .acctScope{padding:6px 9px;font-size:9.5px;gap:2px;margin:0 0 6px;line-height:1.3;}
+        .acctScope span{font-size:9px;}
+        .acctCard .fldLbl{margin:0 0 4px;}
+        .acctFine{font-size:9px;line-height:1.35;margin:6px 0;}
+        .acctCard .xBtn{min-height:34px;font-size:11px;padding:6px;}
+        .acctCard .ghostBtn{min-height:32px;margin-top:5px;padding:5px;font-size:10px;}
+        .acctCard input[type=text]{padding:6px 10px;font-size:13px;}
+        /* pause / boot-camp-done / match-end cards */
+        .overlay .card{padding:12px 16px;max-height:94dvh;}
+        .card h1{font-size:26px;margin:0;}
+        .card .sub{font-size:12px;margin:0 0 10px;}
+        .card .bigBtn{min-height:38px;font-size:13px;padding:7px;}
+        .card .ghostBtn{min-height:34px;margin-top:6px;padding:6px;font-size:11px;}
+        .statRow{gap:6px;margin:0 0 10px;}
+        .stat{padding:5px 3px;} .stat .v{font-size:17px;} .stat .k{font-size:8.5px;}
+        #endCareer{margin:0 0 10px;} .ecGrade,.ecXp{padding:6px 9px;} #ecGradeLetter{font-size:26px;}
+        #endRewards{margin:0 0 10px;} #endRewards span{padding:4px 8px;font-size:10px;}
+        #tutRewards{margin:0 0 10px;} #tutRewards span{padding:4px 8px;font-size:10px;}
+        /* scoreboard rows */
+        #scoreCard{padding:10px 12px;max-height:92dvh;}
+        #scoreCard h2{font-size:16px;}
+        .scRow{padding:4px 6px;font-size:11px;gap:7px;}
+        .scRow .scHp{width:60px;}
+      }
+      /* short portrait phones (iPhone SE ~667px and smaller): the poster trims
+         to 140px and the body tightens one more notch */
+      @media (max-width:700px) and (min-height:561px) and (max-height:700px){
+        .introArt{height:140px;}
+        .introBody{padding:10px 14px;}
+        .introBody h2{font-size:clamp(20px,5.6vw,25px);}
+        .introQuote{font-size:11px;margin:0 0 8px;}
+        .introSteps div{padding:5px 8px;font-size:10.5px;line-height:1.3;}
+        .introReward{padding:5px 9px;margin:0 0 8px;}
+        .introCard .bigBtn{min-height:44px;}
+        .introCard .ghostBtn{min-height:38px;}
+        .introNote{margin:6px 0 0;}
+      }
+      /* extreme landscape (SE-height phones, ~375px tall): drop the decorative
+         eyebrow + quote attribution so the four steps and both buttons fit */
+      @media (max-height:400px){
+        .introEyebrow{display:none;}
+        .introQuote b{display:none;}
+        .introQuote{margin:0 0 5px;}
+        .introBody h2{font-size:17px;margin:2px 0 4px;}
+        .introSteps div{padding:4px 7px;font-size:9.5px;line-height:1.25;}
+        .introCard .bigBtn{min-height:32px;font-size:12px;padding:5px;}
+        .introCard .ghostBtn{min-height:30px;padding:4px;font-size:10px;}
+        .introReward{padding:4px 8px;font-size:9px;margin:0 0 5px;}
+      }
+      /* front door portrait: the footer must sit on-screen without scrolling */
+      @media (max-width:700px){
+        .bootMain{gap:12px;padding-bottom:8px;}
+        .bootTitle{font-size:clamp(28px,9vw,44px);margin:8px 0 4px;}
+        .bootTag{margin:0;}
+        .bootChipsLbl{margin:10px 0 5px;}
+        .bootChips{gap:8px;}
+        .popChip{padding:8px 10px;}
+        .authSub{margin-bottom:8px;}
+        .authNote{font-size:10.5px;margin:8px 0 0;}
+        .authDiv{margin:10px 0;}
+        .xBtn{min-height:46px;}
+        .bootLinks button{min-height:34px;font-size:10px;}
+        .bootCopy{font-size:8.5px;}
+      }
 
       /* Lobby operator showcase */
       .opStage{position:relative;height:340px;margin:0 0 14px;border-radius:9px;overflow:hidden;border:1px solid rgba(255,255,255,.16);background:radial-gradient(ellipse 70% 55% at 50% 42%,rgba(120,165,210,.30),rgba(10,22,36,0) 70%),linear-gradient(180deg,#16293d 0%,#0c1928 68%,#07111b 100%);}
