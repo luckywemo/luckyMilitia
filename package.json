@@ -13,9 +13,11 @@
   },
   "dependencies": {
     "redis": "^5.11.0",
-    "three": "^0.160.0"
+    "three": "^0.160.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
+    "puppeteer-core": "^26.0.0",
     "vite": "^5.0.0"
   }
 }

@@ -157,6 +157,9 @@ const server = http.createServer(async (req, res) => {
     });
   });
 });
+/* ---------- multiplayer rooms (server/mp.cjs — needs `ws` package) ---------- */
+try { require('./mp.cjs')(server); } catch (e) { console.log('  MP: disabled (' + e.message + ')'); }
+
 server.listen(PORT, () => {
   console.log('LuckyMilitia — http://localhost:' + PORT);
   console.log('  API: /api/health /api/config /api/auth/session /api/progress');

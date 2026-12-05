@@ -1,0 +1,76 @@
+// LuckyMilitia multiplayer — P1: WebSocket rooms, roster + state relay.
+// No world simulation — clients own their movement; the server relays
+// positions and keeps the roster. Server-authoritative bits (HP, score,
+// zone) land in later phases.
+const { WebSocketServer } = require('ws');
+
+module.exports = function attachMP(server) {
+  const wss = new WebSocketServer({ server, path: '/ws' });
+  const rooms = new Map(); // key -> { key, map, players: Map<id, player> }
+  let seq = 1;
+  const MAXP = 10;
+
+  function pickRoom(map) {
+    const base = 'tdm.' + map;
+    let key = base, n = 0, r;
+    while ((r = rooms.get(key)) && r.players.size >= MAXP) key = base + '.' + (++n);
+    if (!r) { r = { key, map, players: new Map() }; rooms.set(key, r); }
+    return r;
+  }
+  function send(ws, o) { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }
+  function bcast(room, o, except) {
+    const s = JSON.stringify(o);
+    room.players.forEach(p => { if (p.ws !== except && p.ws.readyState === 1) p.ws.send(s); });
+  }
+  function pub(p) { return { id: p.id, name: p.name, char: p.char, weap: p.weap, team: p.team, last: p.last }; }
+
+  wss.on('connection', ws => {
+    let me = null, room = null;
+    ws.on('message', raw => {
+      let m; try { m = JSON.parse(raw); } catch (e) { return; }
+      if (!me) {
+        if (m.t !== 'join') return;
+        room = pickRoom(String(m.map || 'yard').slice(0, 24));
+        let t0 = 0; room.players.forEach(p => { if (p.team === 0) t0++; });
+        const t1 = room.players.size - t0;
+        me = {
+          id: seq++, ws,
+          name: String(m.name || 'Operator').slice(0, 24),
+          char: String(m.char || 'op').slice(0, 24),
+          weap: String(m.weap || 'm4').slice(0, 16),
+          team: t0 <= t1 ? 0 : 1,
+          last: null,
+        };
+        room.players.set(me.id, me);
+        send(ws, { t: 'welcome', id: me.id, team: me.team, map: room.map, players: [...room.players.values()].map(pub) });
+        bcast(room, { t: '+p', p: pub(me) }, ws);
+        console.log('mp: ' + me.name + ' joined ' + room.key + ' (' + room.players.size + ' players)');
+        return;
+      }
+      if (m.t === 's' && Array.isArray(m.p) && m.p.length >= 3) {
+        me.last = { p: m.p.slice(0, 3).map(Number), yaw: +m.yaw || 0, pitch: +m.pitch || 0, hp: +m.hp || 0 };
+      }
+      // P2 hooks land here: shoot / hit / dead relays
+    });
+    ws.on('close', () => {
+      if (room && me) {
+        room.players.delete(me.id);
+        bcast(room, { t: '-p', id: me.id });
+        if (!room.players.size) rooms.delete(room.key);
+      }
+    });
+    ws.on('error', () => {});
+  });
+
+  // state fan-out @ ~15Hz — one snapshot per room, everyone sees everyone
+  setInterval(() => {
+    rooms.forEach(room => {
+      const s = {}; let any = false;
+      room.players.forEach(p => { if (p.last) { s[p.id] = p.last; any = true; } });
+      if (any) bcast(room, { t: 'snap', s });
+    });
+  }, 66);
+
+  console.log('  MP: WebSocket rooms on /ws (P1 relay)');
+  return wss;
+};

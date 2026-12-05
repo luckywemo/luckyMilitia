@@ -4833,6 +4833,33 @@
           if(b.fallT<-3.6) b.mesh.position.y = Math.max(-0.2, b.mesh.position.y - dt*0.25);
           return b.fallT<=-4.6; // true => remove
         }
+        if(b.np){ // remote player — interpolated rig driven by server snapshots, not AI
+          var _nox=b.pos.x, _noz=b.pos.z, _nk2=Math.min(1,dt*10);
+          b.pos.x+=(b.npT.x-b.pos.x)*_nk2; b.pos.y=(b.pos.y||0)+((b.npT.y||0)-(b.pos.y||0))*_nk2; b.pos.z+=(b.npT.z-b.pos.z)*_nk2;
+          var _nvx=Math.max(-1,Math.min(1,(b.pos.x-_nox)/Math.max(dt,0.001)/3.4));
+          var _nvz=Math.max(-1,Math.min(1,(b.pos.z-_noz)/Math.max(dt,0.001)/3.4));
+          b.npSpd=(b.npSpd||0)+(Math.hypot(_nvx,_nvz)*3.4-(b.npSpd||0))*Math.min(1,dt*8);
+          b.bodyYaw=b.aimYaw=Math.atan2(-Math.sin(b.npYaw),-Math.cos(b.npYaw));
+          BT.x=b.pos.x-Math.sin(b.npYaw)*10; BT.y=(b.pos.y||0)+1.4+Math.sin(b.npPitch||0)*10; BT.z=b.pos.z-Math.cos(b.npYaw)*10;
+          b.walkPh+=dt*Math.max(0.3,b.npSpd)*2.4;
+          b.mesh.position.copy(b.pos); b.mesh.rotation.y=b.bodyYaw;
+          if(u.op) opPose(b,u,dt,_nvx,_nvz,1);
+          else if(u.model) modelPose(b,u,dt,_nvx,_nvz,_v1.set(-Math.sin(b.npYaw),0,-Math.cos(b.npYaw)));
+          else { u.legL.rotation.x=Math.sin(b.walkPh)*0.62; u.legR.rotation.x=-Math.sin(b.walkPh)*0.62;
+            if(u.shinL) u.shinL.rotation.x=Math.max(0,-Math.sin(b.walkPh))*0.7+0.06;
+            if(u.shinR) u.shinR.rotation.x=Math.max(0,Math.sin(b.walkPh))*0.7+0.06;
+            if(u.torso) u.torso.rotation.x=0.06+Math.sin(b.walkPh*2)*0.015;
+            if(u.headG) u.headG.rotation.y=Math.sin(b.walkPh*0.5)*0.06;
+            b.mesh.position.y=(b.pos.y||0)+Math.abs(Math.sin(b.walkPh))*0.04; }
+          u.barBg.quaternion.copy(camera.quaternion); u.barFg.quaternion.copy(camera.quaternion);
+          var _nf=Math.max(0,b.hp/b.maxHp);
+          u.barFg.scale.x=_nf; u.barFg.position.x=-(1-_nf)*0.42;
+          u.barFg.material.color.setHex(b.team===0?0x3aa0ff:(_nf>0.45?0xe0523a:0xff2d16));
+          if(u.model){ if(b.hitFlash>0){ b.hitFlash-=dt;
+              if(!u.flashOn){ u.flashOn=true; u.hit=1; u.flashMats.forEach(function(mt){ mt.emissive.setHex(0x8a1a10); }); if(u.acts.hit) u.acts.hit.reset().setEffectiveWeight(0.6).play(); } }
+            else if(u.flashOn){ u.flashOn=false; u.flashMats.forEach(function(mt){ mt.emissive.setHex(0); }); } }
+          return false;
+        }
         b.tgtT=(b.tgtT||0)-dt;
         if(b.tgtT<=0 || (b.tgt && (b.tgt===player ? G.respawnT>0 : b.tgt.dead))){ b.tgtT=0.3+Math.random()*0.15; var _pt=b.tgt; b.tgt=pickTarget(b); if(b.team===0 && b.tgt && b.tgt!==_pt && b.role>0.5 && !(b.signalT>0) && Math.random()<0.35){ b.signalT=1.3; b.sigX=b.tgt.pos.x; b.sigZ=b.tgt.pos.z; } }
         if(b.tgt===player){ BT.x=player.pos.x; BT.z=player.pos.z; BT.y=player.y; }
@@ -5325,7 +5352,7 @@
         valley:{id:'valley',name:'The Valley',desc:'Farmland battlefield — village block, crop fields, barn loft, hilltop radar site',env:'farmland',time:'afternoon',weather:'clear',size:[130,130],players:'8-16',modes:['royale','tdm','duel'],sky:0xa2d0f0,skyTop:0x3a86cc,skyBot:0xeef0d8,fog:0xd4e2d0,fogFar:190,sun:0xfff2d0,sunI:2.2,hemi:1.15,exp:1.12,label:'THE VALLEY',groundCol:0x8aa860,cloud:0.5,bounds:[-64,-64,64,64],spawn:[0,55],skyTex:'kloppenheim',amb:'wind',sight:58,zoneR:62},
         region:{id:'region',name:'Region Zero',desc:'Battle royale region — seven named locations over 240m of terrain: Depot, Village, Radar Hill, Lumber Mill, Airfield, Quarry, Checkpoint',env:'region',time:'afternoon',weather:'clear',size:[240,240],players:'8-16',modes:['royale','tdm','dom'],sky:0x9eccee,skyTop:0x3a86cc,skyBot:0xe8eeda,fog:0xcfe0d2,fogFar:215,sun:0xfff2d0,sunI:2.15,hemi:1.14,exp:1.1,label:'REGION ZERO',groundCol:0x8aa860,cloud:0.55,bounds:[-120,-120,120,120],spawn:[0,110],skyTex:'kloppenheim',amb:'wind',sight:64,zoneR:108}
       };
-      function playerSpawnPos(){ return (MAPCFG[pickMap]&&MAPCFG[pickMap].spawn)||[0,24]; }
+      function playerSpawnPos(){ var s=(MAPCFG[pickMap]&&MAPCFG[pickMap].spawn)||[0,24]; if(G.mp&&NET.team===1) return [s[0],-s[1]]; return s; }
       /* Map validation — spec §14: run after applyMap against live colliders/spawns/waypoints.
          Returns a list of problems; empty = map is playable. */
       function validateMap(key){
@@ -5377,10 +5404,11 @@
       function resetGame(){
         for(var i=0;i<bots.length;i++) removeBotMesh(bots[i]); clearTags(); clearCTF(); clearPractice(); clearMissionProps();
         bots.length=0;
+        for(var _rid in NET.remotes){ var _rb=NET.remotes[_rid]; delete NET.remotes[_rid]; if(_rb&&_rb._pinfo) spawnNetBot(_rb._pinfo); } // remote humans survive a mid-match restart — respawn their rigs fresh
         var _psp=playerSpawnPos(); player.pos.set(_psp[0],0,_psp[1]); player.yaw=(MAPCFG[pickMap]&&MAPCFG[pickMap].face)||0; player.pitch=0; player.hp=maxHp(); player.y=0; player.vy=0; G.mvVx=G.mvVz=0;
         G.time=(pickMode==='ops'?600:180); G.score=0; G.kills=0; G.wave=0; G.shots=0; G.hits=0;
         G.mode=pickMode; G.diff=pickDiff; G.weapon='m4'; G.wAmmo={}; MAG=30; buildGun('m4'); G.ammo=curMag(); G.reserve=(pickMode==='practice'?9999:Math.round(WEAPONS.m4.reserve*(LO.perk==='scav'?1.5:1)*(LO.nade==='frag3'?0.75:1))); G.reloading=0; G.nades=(LO.nade==='frag3'?3:(LO.nade==='mix'||LO.nade==='smk')?1:2); G.stuns=(LO.nade==='mix'?2:0); G.smokes=(LO.nade==='smk'?2:0); G.uavT=0; G.airReady=false; G.uavUsed=false; G.heliT=0; G.heliUsed=false; G.empT=0; G.empUsed=false; G.pingPt=null; G.pingCd=0; smokeClouds.length=0; G.teamKills=0; G.enemyKills=0; G.respawnT=0; G.shotLatch=false; G.combo=0; G.comboT=0; G.flashT=0; G.promotedLv=lvlOf(CAREER.xp);
-        G.spect=false; G.spectBot=null; spectTag(false); G.msnGrade=null; G.tgtHits=0; G.ops=(pickMode==='ops'?(pickOps||'holdline'):null);
+        G.spect=false; G.spectBot=null; spectTag(false); G.msnGrade=null; G.tgtHits=0; G.ops=(pickMode==='ops'?(pickOps||'holdline'):null); G.mp=!!(NET.wantMp&&NET.open);
         player.armor=0; player.plates=0; G.cash=0; G.lastHurtT=0; G.dropping=false; G.gulag=null; G.gulagUsed=false; G.selfRevive=false; G.buyOpen=false; clearRoyaleExtras();
         G.fireT=0; G.cycleT=0; G.mantleT=0; G.mantleToY=0; G.lean=0; G.airVx=0; G.airVz=0; G.inspT=0; G.meleeT=0; G.cookT=0; G.throwT=0; G.tacT=0; G.tacB=0; G.adsB=0; G.flourT=0.9; G.camRoll=0; G.drawn={m4:true}; VMO.px=VMO.py=VMO.pz=VMO.rx=VMO.ry=VMO.rz=0;
         G.headshots=0; G.deaths=0; G.weapRaise=1; G.landDip=0; G.paused=false; G.countdown=4.6; G.prematch=((G.mode!=='royale'&&G.mode!=='ops'&&G.mode!=='practice')&&!TUT.active)?6.5:0; // short orbit — loading screen already covered the wait hidePm(); // class panel is opt-in during the flyover — L key or tap the deploy timer, it no longer force-opens over the match start G.mkT=0; G.mkCount=0; G.firstBloodDone=false; G.overtime=false; G.matchPoint=false; G.spawnProt=1.4; G.podium=null; G.killcamT=0; G.lastKC=null; G.cdShown=-1; G.crouch=false; G.eyeH=1.62; G.slideT=0; G.slideVx=0; G.slideVz=0; G.hpPoints=0; G.hpIdx=0; G.hpTimer=30; G.hpTick=0; G.lastAttackerName='Hostile';
@@ -5425,7 +5453,8 @@
           else if(G.mode==='practice'){ G.wave=1; waveLbl.textContent='PRACTICE RANGE · FREE TARGETS'; centerMessage('PRACTICE RANGE — FREE TARGETS',1400); }
           else if(G.mode==='ops'){ G.wave=1; startMission(G.ops||'holdline'); }
           else { G.wave=1; var mc2=MODECFG[G.mode]||MODECFG.tdm; waveLbl.textContent=mc2.label+' · '+mc2.goal;
-            if(teamMode()){ // team size scales with the arena — COD Gunfight rules, not a mosh pit
+            if(G.mp) centerMessage('LIVE MATCH — good hunting',1400);
+            else if(teamMode()){ // team size scales with the arena — COD Gunfight rules, not a mosh pit
               var _mapW=(BND.x1-BND.x0), _nE=_mapW<56?3:_mapW<75?4:5; // enemies
               spawnLater(1,0,_nE-1); spawnLater(1,1,_nE);
               centerMessage(mc2.label+' — '+_nE+'V'+_nE,1400); }
@@ -5440,6 +5469,57 @@
           tryLock();
         }]
       ];
+      /* ============ Multiplayer (P1) — WebSocket rooms: remote humans render as np rigs ============ */
+      var NET={ws:null,open:false,id:null,team:0,wantMp:false,sendT:0,remotes:{}};
+      function wsURL(){ return window.LM_WS||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'); }
+      NET.send=function(o){ if(NET.ws&&NET.open) NET.ws.send(JSON.stringify(o)); };
+      function netJoin(){
+        if(NET.ws){ // already connected — detach the dead socket's handlers so its async onclose can't stomp the fresh session
+          try{ NET.ws.onclose=null; NET.ws.onmessage=null; NET.ws.onopen=null; NET.ws.close(); }catch(e){}
+          NET.ws=null; NET.open=false; for(var id0 in NET.remotes) netDrop(+id0); }
+        NET.wantMp=true; try{ audio(); }catch(e){}
+        try{ NET.ws=new WebSocket(wsURL()); }catch(e){ try{ lmToast('Could not reach the match server.'); }catch(e2){} NET.wantMp=false; return; }
+        try{ centerMessage('CONNECTING…',1400); }catch(e){}
+        NET.ws.onopen=function(){ NET.open=true; NET.send({t:'join',name:playerName(),char:LO.char||'op',weap:G.weapon||'m4',map:pickMap}); };
+        NET.ws.onmessage=function(ev){ var m; try{ m=JSON.parse(ev.data); }catch(e){ return; } netMsg(m); };
+        NET.ws.onclose=function(){ var was=G.mp; NET.open=false; NET.wantMp=false; for(var id in NET.remotes) netDrop(+id);
+          if(was){ G.mp=false; try{ lmToast('Disconnected from match server.'); }catch(e){} } };
+      }
+      function netLeave(){ NET.wantMp=false; G.mp=false; if(NET.ws){ try{ NET.ws.close(); }catch(e){} } for(var id in NET.remotes) netDrop(+id); }
+      function netMsg(m){
+        if(m.t==='welcome'){ NET.id=m.id; NET.team=m.team; NET.remotes={};
+          pickMode='tdm'; pickDiff='regular'; pickMap=m.map||pickMap;
+          G.mp=true; try{ tryLandscapeLock(); }catch(e){} startGame();
+          (m.players||[]).forEach(function(p){ if(p.id!==NET.id) spawnNetBot(p); }); }
+        else if(m.t==='+p'&&m.p&&m.p.id!==NET.id) spawnNetBot(m.p);
+        else if(m.t==='-p') netDrop(m.id);
+        else if(m.t==='snap'&&m.s){ for(var id in m.s){ var b=NET.remotes[id]; if(!b) continue; var s=m.s[id];
+          b.npT.set(+s.p[0]||0,+s.p[1]||0,+s.p[2]||0); b.npYaw=+s.yaw||0; b.npPitch=+s.pitch||0; if(typeof s.hp==='number') b.hp=s.hp; } }
+      }
+      function spawnNetBot(p){
+        var mesh=null, ch=p.char||'op';
+        if(ch!=='op'){ var r2=tpsRigFor(ch); if(r2) mesh=makeModelBot(r2); }
+        if(!mesh){ var sr=pickSolRig(); if(sr&&sr.needGun&&!OPB.guns.rifle) sr=null;
+          mesh=OPB.ready()? (sr&&Math.random()<0.75?makeModelBot(sr):makeOpBot()) : (sr?makeModelBot(sr):makeBotMesh()); }
+        scene.add(mesh);
+        var x=p.last?(+p.last.p[0]||0):0, z=p.last?(+p.last.p[2]||0):0;
+        var b={ np:true, id:p.id, name:p.name||'Operator', mesh:mesh,
+          pos:new THREE.Vector3(x,0,z), npT:new THREE.Vector3(x,0,z), npYaw:0, npPitch:0, npSpd:0,
+          hp:100, maxHp:100, speed:3.4, strafeDir:1, juke:0, crouchT:0, crouchHold:0, slideT:0,
+          shootT:9e9, burst:0, burstT:0, bodyYaw:0, aimYaw:0, canSee:false,
+          walkPh:0, dead:false, fallT:0, hitFlash:0, stuckT:0, lastX:0, lastZ:0, unstick:0, unDir:1,
+          team:(p.team===NET.team?0:1), role:0.5, kills:0, w:p.weap||'m4', stunT:0, markedT:0, tgt:null };
+        if(b.team===0){ var mk=new THREE.Mesh(new THREE.OctahedronGeometry(0.12,0), new THREE.MeshBasicMaterial({color:0x3aa0ff, depthTest:false, transparent:true, opacity:0.9})); mk.scale.y=1.5; mk.position.y=2.3/(mesh.scale.y||1); mk.renderOrder=999; mesh.add(mk); mesh.userData.mark=mk; }
+        mesh.position.copy(b.pos);
+        b._pinfo=p;
+        bots.push(b); NET.remotes[p.id]=b;
+        try{ feedMsg('<b>'+b.name+'</b> joined the fight'); }catch(e){}
+        return b;
+      }
+      function netDrop(id){ var b=NET.remotes[id]; if(!b) return; delete NET.remotes[id];
+        var i=bots.indexOf(b); if(i>-1) bots.splice(i,1); removeBotMesh(b);
+        try{ feedMsg('<em>'+(b.name||'Operator')+'</em> left the fight'); }catch(e){} }
+
       function startGame(){ for(var bi=0;bi<BOOT_STEPS.length;bi++) BOOT_STEPS[bi][1](); setMusic(G.prematch>0?'tense':'combat'); }
       function showKillcamBanner(on){
         var kb=document.getElementById('killcamBanner');
@@ -5758,7 +5838,7 @@
         G.podium=null; G.killcamT=0; showKillcamBanner(false); G.prematch=0; hidePm(); var _ptm2=document.getElementById('pmTimer'); if(_ptm2) _ptm2.style.display='none';
         G.state='menu'; G.paused=false; G.firing=false;
         setMusic('menu'); setAmbience(null); ambXStop(); warDress(null);
-        for(var bi=0;bi<bots.length;bi++) removeBotMesh(bots[bi]); bots.length=0; spawnQ.length=0; clearTags();
+        for(var bi=0;bi<bots.length;bi++) removeBotMesh(bots[bi]); bots.length=0; spawnQ.length=0; clearTags(); netLeave();
         if(tpsBot) tpsBot.mesh.visible=false;
         if(hpRing) hpRing.visible=false; if(hpPost) hpPost.visible=false; if(zoneMesh) zoneMesh.visible=false;
         document.body.classList.remove('lowhp','scoped','inMatch');
@@ -6446,6 +6526,8 @@
         flashLight.intensity*=Math.pow(0.0001,dt*3);
         // firing
         if(G.firing && G.respawnT<=0 && G.countdown<=0 && G.meleeT<=0 && G.cookT<=0 && !G.spect) playerShoot(now*1000);
+        if(G.mp&&NET.open&&now-(NET.sendT||0)>0.083){ NET.sendT=now;
+          NET.send({t:'s',p:[+player.pos.x.toFixed(2),+(player.y||0).toFixed(2),+player.pos.z.toFixed(2)],yaw:+player.yaw.toFixed(3),pitch:+player.pitch.toFixed(2),hp:Math.max(0,player.hp|0)}); }
         // bots
         drainSpawnQ();
         for(var i=bots.length-1;i>=0;i--){
@@ -6581,6 +6663,7 @@
       var feats=document.querySelectorAll('.featCard');
       for(var fc=0; fc<feats.length; fc++){ feats[fc].addEventListener('click', function(){
         audio();
+        if(this.getAttribute('data-mp')){ netJoin(); return; }
         var ov=this.getAttribute('data-ops');
         if(ov){ var ob=document.querySelector('#opsPick button[data-v="'+ov+'"]'); if(ob) ob.click(); }
         else {
@@ -6591,7 +6674,7 @@
       });
         var fm=feats[fc].getAttribute('data-map')||'yard'; if(feats[fc].getAttribute('data-ops')) fm=(MISSIONS[feats[fc].getAttribute('data-ops')]||{}).map||'yard';
         feats[fc].style.setProperty('--ft','url("assets/ui/thumbs/'+fm+'.png")');
-        feats[fc].addEventListener('dblclick', function(){ tryLandscapeLock(); startGame(); });
+        feats[fc].addEventListener('dblclick', function(){ if(this.getAttribute('data-mp')){ netJoin(); return; } tryLandscapeLock(); startGame(); });
       }
       /* ENTER deploys from anywhere in the lobby (not while typing, mid-match, or under a modal) */
       window.addEventListener('keydown', function(e){
@@ -6884,6 +6967,10 @@
               heli:+(G.heliT||0).toFixed(1), smkN:smokeClouds.length, ping:(G.pingPt?1:0),
               drops:royaleLoot.length, nearWeap:!!nearWeap,
               tps:G.tps, tpsNear:!!G._tpsNear, tpsV:!!(tpsBot&&tpsBot.mesh.visible), gunV:gun.visible}; };
+            window.__net=function(){ return {open:NET.open,id:NET.id,team:NET.team,mp:!!G.mp,n:Object.keys(NET.remotes).length,
+              remotes:Object.keys(NET.remotes).map(function(id){ var b=NET.remotes[id]; return {id:+id,name:b.name,team:b.team,p:[+b.pos.x.toFixed(1),+b.pos.y.toFixed(1),+b.pos.z.toFixed(1)],t:[+b.npT.x.toFixed(1),+b.npT.y.toFixed(1),+b.npT.z.toFixed(1)],spd:+((b.npSpd||0)).toFixed(1),kind:b.mesh.userData.kind}; }),
+              me:[+player.pos.x.toFixed(1),+(player.y||0).toFixed(1),+player.pos.z.toFixed(1)],yaw:+player.yaw.toFixed(2)}; };
+            window.__netJoin=function(){ netJoin(); };
             window.__testHeli=function(){ G.heliT=42; G.heliUsed=true; };
             window.__testWeap=function(k){ try{ switchWeapon(k,true); }catch(e){} };
             window.__gun=function(){ var u=gun.userData, kids=gun.children.filter(function(c){return c.visible;}).length; return {glbW:u.glbW, glb:!!u.glb, kids:kids, hr:u.handR?u.handR.position.toArray().map(function(v){return +v.toFixed(2);}):null, hrV:!!(u.handR&&u.handR.visible), hl:u.handL?u.handL.position.toArray().map(function(v){return +v.toFixed(2);}):null, hlV:!!(u.handL&&u.handL.visible)}; };
