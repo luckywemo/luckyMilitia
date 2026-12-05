@@ -49,8 +49,22 @@ module.exports = function attachMP(server) {
       }
       if (m.t === 's' && Array.isArray(m.p) && m.p.length >= 3) {
         me.last = { p: m.p.slice(0, 3).map(Number), yaw: +m.yaw || 0, pitch: +m.pitch || 0, hp: +m.hp || 0 };
+      } else if (m.t === 'shoot' && Array.isArray(m.p)) {
+        // muzzle pos + aim dir — everyone else renders the tracer + positional shot sound
+        bcast(room, { t: 'shoot', id: me.id, p: m.p.slice(0, 3).map(Number),
+          d: Array.isArray(m.d) ? m.d.slice(0, 3).map(Number) : [0, 0, -1],
+          w: String(m.w || 'm4').slice(0, 16) }, ws);
+      } else if (m.t === 'hit') {
+        // hit claims go to the victim only — their client owns its own HP
+        const v = room.players.get(+m.id);
+        if (v) send(v.ws, { t: 'hit', by: me.id, byName: me.name,
+          dmg: Math.max(0, Math.min(200, +m.dmg || 0)), head: !!m.head,
+          pos: me.last ? me.last.p : null });
+      } else if (m.t === 'dead') {
+        // victim self-reports death — everyone marks the rig + killfeed
+        console.log('mp: ' + me.name + ' died (by ' + (m.by || 0) + ') in ' + room.key);
+        bcast(room, { t: 'dead', id: me.id, by: +m.by || 0, head: !!m.head }, ws);
       }
-      // P2 hooks land here: shoot / hit / dead relays
     });
     ws.on('close', () => {
       if (room && me) {

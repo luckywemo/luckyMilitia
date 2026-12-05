@@ -70,6 +70,41 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('B sees', JSON.stringify(nb.remotes));
   console.log('A me', JSON.stringify(na.me), '| B me', JSON.stringify(nb.me));
 
+  // ---- P2 combat: A shoots B's rig → B's own HP drops → death → revive ----
+  const bIdOnA = (na.remotes || [])[0] && na.remotes[0].id;
+  let hitOk = false, deadOk = false, reviveOk = false, feedOk = false, rigDeadOk = false;
+  await B.evaluate('__testTp(0,8,0)'); await sleep(1600); // open ground, let the snap land
+  const hpB0 = await B.evaluate('__shotInfo().hp');
+  if (bIdOnA) {
+    for (let i = 0; i < 8; i++) {
+      const r = await A.evaluate('__mpShootAt(' + bIdOnA + ')');
+      if (i === 0) console.log('shot result', JSON.stringify(r));
+      const bHp = await B.evaluate('__shotInfo().hp').catch(() => null);
+      if (bHp !== null && bHp < hpB0) hitOk = true;
+      if (bHp !== null && bHp <= 0) { deadOk = true; break; }
+      await sleep(350);
+    }
+    // rig on A's screen should fall once B's dead broadcast lands
+    const t1 = Date.now();
+    while (Date.now() - t1 < 6000) {
+      const n2 = await A.evaluate('__net()');
+      if (n2.remotes[0] && n2.remotes[0].dead) { rigDeadOk = true; break; }
+      await sleep(400);
+    }
+    const n2 = await A.evaluate('__net()');
+    console.log('B probe', JSON.stringify(await B.evaluate('__mpProbe()')));
+    console.log('A msglog', JSON.stringify(n2.log));
+    const kf = await A.evaluate('(document.getElementById("killfeed")||{}).textContent||""');
+    feedOk = /You ▸ AR ▸/i.test(kf) || /▸.*Luckywemo/i.test(kf);
+    console.log('after kill — A remote', JSON.stringify(n2.remotes[0] || null), '| killfeed', JSON.stringify(kf.slice(0, 160)));
+    // B respawns (respawnT ~1.6s) → snap hp>0 → A's rig revives
+    await sleep(3000);
+    const n3 = await A.evaluate('__net()');
+    reviveOk = !!(n3.remotes[0] && !n3.remotes[0].dead);
+    const bHp2 = await B.evaluate('__shotInfo().hp').catch(() => null);
+    console.log('after respawn — A remote dead?', n3.remotes[0] && n3.remotes[0].dead, '| B hp', bHp2);
+  }
+
   await A.screenshot({ path: 'mp_a.png' });
   await B.screenshot({ path: 'mp_b.png' });
 
@@ -77,6 +112,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   if (!((na.remotes || []).length >= 1 && (nb.remotes || []).length >= 1)) issues.push('a client saw zero remotes');
   if (!okAB) issues.push('A did not track B\'s position');
   if (!okBA) issues.push('B did not track A\'s position');
+  if (!hitOk) issues.push('hit relay failed — victim HP never dropped');
+  if (!deadOk) issues.push('victim never died');
+  else if (!rigDeadOk) issues.push('dead broadcast missed — rig still standing');
+  if (!reviveOk) issues.push('respawn revive failed — rig stayed dead');
+  if (!feedOk) issues.push('killfeed missing the player-vs-player line');
   if (errs.length) issues.push(errs.length + ' console errors: ' + errs.slice(0, 4).join(' | '));
   console.log('ISSUES', issues.length ? issues.join(' | ') : 'none');
   for (const br of browsers) await br.close();
