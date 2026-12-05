@@ -35,7 +35,8 @@ module.exports = function attachMP(server) {
         const t1 = room.players.size - t0;
         me = {
           id: seq++, ws,
-          name: String(m.name || 'Operator').slice(0, 24),
+          // names render inside innerHTML killfeed/feed strings on every client — strip markup chars at the door
+          name: String(m.name || 'Operator').replace(/[<>&"'`]/g, '').slice(0, 24) || 'Operator',
           char: String(m.char || 'op').slice(0, 24),
           weap: String(m.weap || 'm4').slice(0, 16),
           team: t0 <= t1 ? 0 : 1,

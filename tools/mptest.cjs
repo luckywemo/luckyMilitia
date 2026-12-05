@@ -84,11 +84,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (bHp !== null && bHp <= 0) { deadOk = true; break; }
       await sleep(350);
     }
-    // rig on A's screen should fall once B's dead broadcast lands
+    // dead broadcast must land on A — poll the deadSeen counter (the transient dead flag is racy under delayed delivery)
     const t1 = Date.now();
-    while (Date.now() - t1 < 6000) {
+    while (Date.now() - t1 < 16000) {
       const n2 = await A.evaluate('__net()');
-      if (n2.remotes[0] && n2.remotes[0].dead) { rigDeadOk = true; break; }
+      if ((n2.deadSeen || 0) > 0) { rigDeadOk = true; break; }
       await sleep(400);
     }
     const n2 = await A.evaluate('__net()');
@@ -97,12 +97,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const kf = await A.evaluate('(document.getElementById("killfeed")||{}).textContent||""');
     feedOk = /You ▸ AR ▸/i.test(kf) || /▸.*Luckywemo/i.test(kf);
     console.log('after kill — A remote', JSON.stringify(n2.remotes[0] || null), '| killfeed', JSON.stringify(kf.slice(0, 160)));
-    // B respawns (respawnT ~1.6s) → snap hp>0 → A's rig revives
-    await sleep(3000);
+    // B respawns (respawnT ~1.6s) → snap hp>0 → A's rig revives (revived counter is deterministic)
+    const t2 = Date.now();
+    while (Date.now() - t2 < 16000) {
+      const n3 = await A.evaluate('__net()');
+      if ((n3.revived || 0) > 0) { reviveOk = true; break; }
+      await sleep(400);
+    }
     const n3 = await A.evaluate('__net()');
-    reviveOk = !!(n3.remotes[0] && !n3.remotes[0].dead);
     const bHp2 = await B.evaluate('__shotInfo().hp').catch(() => null);
-    console.log('after respawn — A remote dead?', n3.remotes[0] && n3.remotes[0].dead, '| B hp', bHp2);
+    console.log('after respawn — A remote dead?', n3.remotes[0] && n3.remotes[0].dead, '| revived', n3.revived, '| B hp', bHp2);
   }
 
   await A.screenshot({ path: 'mp_a.png' });

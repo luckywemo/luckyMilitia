@@ -3859,7 +3859,8 @@
         sHurt();
         if(!reduced) G.shake=Math.min(G.shake+0.01,0.02);
         if(player.hp<=0){ player.hp=0; G.deaths=(G.deaths||0)+1; G.lastKC={x:player.pos.x,z:player.pos.z,t:performance.now()}; G.deathSpot={x:player.pos.x,z:player.pos.z};
-          if(G.mp&&NET.open) NET.send({t:'dead',by:G._netKiller||0,head:!!G._netHead});
+          if(G.mp&&NET.open){ var _recent=performance.now()-(G._netHurtT||-9e9)<3000;
+            NET.send({t:'dead',by:_recent?(G._netKiller||0):0,head:!!(_recent&&G._netHead)}); } // only attribute to a net hit that landed in the last 3s — falls/env deaths don't credit stale killers
           if(!G.firstBloodDone){ G.firstBloodDone=true; centerMessage('ENEMY FIRST BLOOD',1500); }
           if(G.mode==='ctf'&&CTF&&CTF.r.carrier==='p') flagDrop(CTF.r,player.pos.x,player.pos.z);
           if(G.mode==='royale'){
@@ -5497,7 +5498,7 @@
           pickMode='tdm'; pickDiff='regular'; pickMap=m.map||pickMap;
           G.mp=true; try{ tryLandscapeLock(); }catch(e){} startGame();
           (m.players||[]).forEach(function(p){ if(p.id!==NET.id) spawnNetBot(p); }); }
-        else if(m.t==='+p'&&m.p&&m.p.id!==NET.id) spawnNetBot(m.p);
+        else if(m.t==='+p'&&m.p&&m.p.id!==NET.id&&!NET.remotes[m.p.id]) spawnNetBot(m.p);
         else if(m.t==='-p') netDrop(m.id);
         else if(m.t==='shoot'&&m.id!==NET.id){ // remote muzzle flash — tracer + positional crack
           var fo=new THREE.Vector3(+m.p[0]||0,+m.p[1]||0,+m.p[2]||0);
@@ -5505,10 +5506,11 @@
           tracer(fo, fo.clone().add(dd.multiplyScalar(45)), 0xffd9a0);
           sShot(fo.x,fo.z,fo.y,m.w); }
         else if(m.t==='hit'){ // a remote human shot me — my client owns my HP
-          G.lastAttackerName=m.byName||'Hostile'; G._netKiller=m.by; G._netHead=!!m.head;
+          if(G.countdown>0||G.prematch>0||G.over) return; // no damage while the clock is still rolling in
+          G.lastAttackerName=m.byName||'Hostile'; G._netKiller=m.by; G._netHead=!!m.head; G._netHurtT=performance.now();
           var sb2=NET.remotes[m.by]; var fp=(m.pos&&m.pos.length===3)?{x:m.pos[0],y:m.pos[1],z:m.pos[2]}:(sb2?{x:sb2.pos.x,y:sb2.pos.y,z:sb2.pos.z}:null);
           damagePlayer(+m.dmg||20, fp); }
-        else if(m.t==='dead'){ var vb=NET.remotes[m.id], kb=NET.remotes[m.by];
+        else if(m.t==='dead'){ var vb=NET.remotes[m.id], kb=NET.remotes[m.by]; NET.deadSeen=(NET.deadSeen||0)+1;
           var vname=vb?vb.name:'fighter', kname=(m.by===NET.id)?'You':(kb?kb.name:'Hostile');
           killfeed(kname+' <b>▸ AR ▸</b> <em>'+vname+'</em>'+(m.head?' · HEADSHOT':''));
           if(vb){ vb.dead=true; vb.fallT=0.55; vb.hp=0; }
@@ -5523,7 +5525,7 @@
           if(b.dead&&s.hp>0) netRevive(b); } }
       }
       function netRevive(b){ // victim respawned — stand the rig back up at their new spawn
-        b.dead=false; b.fallT=0; b.pos.copy(b.npT);
+        b.dead=false; b.fallT=0; b.pos.copy(b.npT); NET.revived=(NET.revived||0)+1;
         var u=b.mesh.userData; u.died=false; u.flashOn=false; u.barBg.visible=u.barFg.visible=true;
         b.mesh.rotation.x=0; b.mesh.position.copy(b.pos); b.mesh.visible=true;
         if(u.model){ if(u.acts.death) u.acts.death.stop(); setBotAct(u,'legs','legsIdle'); setBotAct(u,'arms','armsIdle'); } }
@@ -5549,6 +5551,7 @@
       }
       function netDrop(id){ var b=NET.remotes[id]; if(!b) return; delete NET.remotes[id];
         var i=bots.indexOf(b); if(i>-1) bots.splice(i,1); removeBotMesh(b);
+        if(G.spectBot===b) G.spectBot=null; if(G.lastAttackerBot===b) G.lastAttackerBot=null; // spectCam re-picks on the next frame
         try{ feedMsg('<em>'+(b.name||'Operator')+'</em> left the fight'); }catch(e){} }
 
       function startGame(){ for(var bi=0;bi<BOOT_STEPS.length;bi++) BOOT_STEPS[bi][1](); setMusic(G.prematch>0?'tense':'combat'); }
@@ -7000,7 +7003,7 @@
               tps:G.tps, tpsNear:!!G._tpsNear, tpsV:!!(tpsBot&&tpsBot.mesh.visible), gunV:gun.visible}; };
             window.__net=function(){ return {open:NET.open,id:NET.id,team:NET.team,mp:!!G.mp,n:Object.keys(NET.remotes).length,log:NET.log,
               remotes:Object.keys(NET.remotes).map(function(id){ var b=NET.remotes[id]; return {id:+id,name:b.name,team:b.team,dead:!!b.dead,hp:b.hp,p:[+b.pos.x.toFixed(1),+b.pos.y.toFixed(1),+b.pos.z.toFixed(1)],t:[+b.npT.x.toFixed(1),+b.npT.y.toFixed(1),+b.npT.z.toFixed(1)],spd:+((b.npSpd||0)).toFixed(1),kind:b.mesh.userData.kind}; }),
-              me:[+player.pos.x.toFixed(1),+(player.y||0).toFixed(1),+player.pos.z.toFixed(1)],yaw:+player.yaw.toFixed(2)}; };
+              me:[+player.pos.x.toFixed(1),+(player.y||0).toFixed(1),+player.pos.z.toFixed(1)],yaw:+player.yaw.toFixed(2),deadSeen:NET.deadSeen||0,revived:NET.revived||0}; };
             window.__netJoin=function(){ netJoin(); };
             window.__mpShootAt=function(id){ var b=NET.remotes[id]; if(!b) return 'no remote'; // park 7m north of the rig, face it, fire once
               player.pos.set(b.pos.x,0,b.pos.z+7); player.yaw=0; player.pitch=0; player.hp=Math.max(player.hp,50);
