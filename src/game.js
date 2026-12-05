@@ -5882,12 +5882,60 @@
         {txt:'Win <b>2 matches</b> this session', target:2, get:function(){ return CAREER.wins; }},
         {txt:'Reach a <b>5 kill streak</b> in one match', target:5, get:function(){ return CAREER.bestStreak; }}
       ];
+      /* ---- daily missions: 4 picked per UTC day from the pool, counters reset
+         at midnight UTC and persist through the normal save/sync path.
+         k=counter: kills/heads/wins/matches sum over the day; streak/score are
+         single-match bests. done[] holds ids that already paid XP today. ---- */
+      var DAILY_POOL=[
+        {id:'k15', txt:'Score <b>15 eliminations</b>', target:15, k:'kills', xp:150},
+        {id:'k35', txt:'Score <b>35 eliminations</b>', target:35, k:'kills', xp:350},
+        {id:'h8',  txt:'Land <b>8 headshots</b>', target:8, k:'heads', xp:200},
+        {id:'h15', txt:'Land <b>15 headshots</b>', target:15, k:'heads', xp:350},
+        {id:'w1',  txt:'Win <b>a match</b>', target:1, k:'wins', xp:200},
+        {id:'w3',  txt:'Win <b>3 matches</b>', target:3, k:'wins', xp:400},
+        {id:'s5',  txt:'Reach a <b>5 kill streak</b> in one match', target:5, k:'streak', xp:250},
+        {id:'s8',  txt:'Reach an <b>8 kill streak</b> in one match', target:8, k:'streak', xp:400},
+        {id:'m3',  txt:'Finish <b>3 matches</b>', target:3, k:'matches', xp:150},
+        {id:'sc1500', txt:'Earn <b>1,500 score</b> in one match', target:1500, k:'score', xp:200},
+        {id:'sc3000', txt:'Earn <b>3,000 score</b> in one match', target:3000, k:'score', xp:350}
+      ];
+      function daySeed(){ var d=new Date(); return Math.floor(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())/864e5); }
+      function dailyState(){ if(!CAREER.daily||CAREER.daily.day!==daySeed()) CAREER.daily={day:daySeed(),prog:{},done:[]}; return CAREER.daily; }
+      function dailyPicks(){
+        var s=daySeed(), idx=[]; for(var i=0;i<DAILY_POOL.length;i++) idx.push(i);
+        for(var j=idx.length-1;j>0;j--){ s=(s*1103515245+12345)%2147483648; var r=s%(j+1); var t=idx[j];idx[j]=idx[r];idx[r]=t; }
+        return idx.slice(0,4).map(function(i){ return DAILY_POOL[i]; });
+      }
+      /* adds this match's numbers to today's counters; returns XP paid by
+         missions this match newly completed (and names them in done[]) */
+      function dailyBump(won){
+        var ds=dailyState();
+        ds.prog.kills=(ds.prog.kills||0)+G.kills;
+        ds.prog.heads=(ds.prog.heads||0)+G.headshots;
+        ds.prog.wins=(ds.prog.wins||0)+(won?1:0);
+        ds.prog.matches=(ds.prog.matches||0)+1;
+        ds.prog.streak=Math.max(ds.prog.streak||0,G.bestStreak);
+        ds.prog.score=Math.max(ds.prog.score||0,G.score);
+        var xp=0;
+        dailyPicks().forEach(function(m){
+          var v=Math.min(m.target,ds.prog[m.k]||0);
+          if(v>=m.target&&ds.done.indexOf(m.id)<0){ ds.done.push(m.id); xp+=m.xp; }
+        });
+        return xp;
+      }
       function renderChallenges(){
-        var host=document.getElementById('chalList'); if(!host) return; host.innerHTML='';
-        CHALLENGES.forEach(function(c){ var v=Math.min(c.target,c.get()); var row=document.createElement('div');
-          row.className='chalRow'+(v>=c.target?' done':'');
-          row.innerHTML='<span class="chTxt">'+(v>=c.target?'&#10003; ':'')+c.txt+'</span><span class="chProg"><i style="width:'+Math.round(v/c.target*100)+'%"></i></span><span class="chNum">'+v+' / '+c.target+'</span>';
-          host.appendChild(row); });
+        var host=document.getElementById('chalList'), ds=dailyState();
+        if(host){ host.innerHTML='';
+          dailyPicks().forEach(function(m){ var v=Math.min(m.target,ds.prog[m.k]||0); var done=ds.done.indexOf(m.id)>=0; var row=document.createElement('div');
+            row.className='chalRow'+(done?' done':'');
+            row.innerHTML='<span class="chTxt">'+(done?'&#10003; ':'')+m.txt+' <b style="color:var(--accent)">+'+m.xp+' XP</b></span><span class="chProg"><i style="width:'+Math.round(v/m.target*100)+'%"></i></span><span class="chNum">'+v+' / '+m.target+'</span>';
+            host.appendChild(row); });
+          var rs=document.getElementById('chalReset'); if(rs){ var ms=(daySeed()+1)*864e5-Date.now(), hh=Math.floor(ms/36e5), mm2=Math.floor(ms%36e5/6e4); rs.textContent='RESETS '+hh+'H '+mm2+'M'; } }
+        var host2=document.getElementById('chalList2'); if(host2){ host2.innerHTML='';
+          CHALLENGES.forEach(function(c){ var v=Math.min(c.target,c.get()); var row=document.createElement('div');
+            row.className='chalRow'+(v>=c.target?' done':'');
+            row.innerHTML='<span class="chTxt">'+(v>=c.target?'&#10003; ':'')+c.txt+'</span><span class="chProg"><i style="width:'+Math.round(v/c.target*100)+'%"></i></span><span class="chNum">'+v+' / '+c.target+'</span>';
+            host2.appendChild(row); }); }
       }
       function renderCareer(){
         var L=lvlOf(CAREER.xp);
@@ -5907,7 +5955,8 @@
         CAREER.matches++; if(won) CAREER.wins++;
         CAREER.kills+=G.kills; CAREER.deaths+=(G.deaths||0); CAREER.headshots+=G.headshots;
         CAREER.bestStreak=Math.max(CAREER.bestStreak,G.bestStreak);
-        var xpGain=Math.round(G.score/20)+G.kills*12+(won?150:40)+G.headshots*5;
+        var dXp=dailyBump(won);
+        var xpGain=Math.round(G.score/20)+G.kills*12+(won?150:40)+G.headshots*5+dXp;
         var before=lvlOf(CAREER.xp); CAREER.xp+=xpGain; var after=lvlOf(CAREER.xp);
         if(after>before) setTimeout(sLevelUp,900);
         var acc=G.shots? G.hits/G.shots : 0;
@@ -5923,7 +5972,7 @@
         var nt=document.getElementById('ecNextTxt'); if(nt) nt.textContent=after>before? 'You leveled up — operator Level '+after+'.' : Math.round((1-lvlProg(CAREER.xp))*(lvlReq(after+1)-lvlReq(after)))+' XP to Level '+(after+1)+'.';
         var ef=document.getElementById('ecXpFill'); if(ef){ ef.style.width='0%'; setTimeout(function(){ ef.style.width=Math.round(lvlProg(CAREER.xp)*100)+'%'; },80); }
         var rw=document.getElementById('endRewards');
-        if(rw){ var parts=['+'+xpGain+' XP','+'+(G.kills*12)+' XP from elims']; if(G.headshots) parts.push(G.headshots+' headshots'); if(won) parts.push('Win bonus +150 XP'); if(after>before) parts.push('LEVEL UP → '+after+' — check Loadout / Operators for new unlocks'); else parts.push(Math.round((1-lvlProg(CAREER.xp))*(lvlReq(after+1)-lvlReq(after)))+' XP to Level '+(after+1));
+        if(rw){ var parts=['+'+xpGain+' XP','+'+(G.kills*12)+' XP from elims']; if(G.headshots) parts.push(G.headshots+' headshots'); if(won) parts.push('Win bonus +150 XP'); if(dXp) parts.push('Daily missions +'+dXp+' XP'); if(after>before) parts.push('LEVEL UP → '+after+' — check Loadout / Operators for new unlocks'); else parts.push(Math.round((1-lvlProg(CAREER.xp))*(lvlReq(after+1)-lvlReq(after)))+' XP to Level '+(after+1));
           rw.innerHTML=parts.map(function(x){ return '<span>'+x+'</span>'; }).join(''); }
         G.lastMatch={won:!!won,mode:(MODECFG[G.mode]||{}).label||G.mode,map:(MAPCFG[G.map]||{}).label||G.map,
           kills:G.kills,deaths:G.deaths||0,acc:Math.round(acc*100),xp:xpGain,grade:grade};
@@ -6762,6 +6811,10 @@
       }).catch(function(){});
       apiPull();
 
+      // PWA — register the app-shell service worker (silent; failure just means no offline)
+      try{ if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+        navigator.serviceWorker.register('/sw.js').catch(function(){}); } }catch(e){}
+
       // dev screenshot hook — index.html#shot=<mode>.<map> auto-deploys and hides DOM chrome
       // (headless captures for visual/benchmark QA; e.g. chrome --headless --screenshot "…#shot=tdm.yard")
       try{ var _shot=(location.hash||'').match(/shot=([a-z]+)\.([a-z]+)(?:\.([a-z]+))?(?:\.(-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+))?/);
@@ -6837,6 +6890,7 @@
               return out.join(' '); };
             // autopilot for QA — plays like a sloppy player: aims at nearest hostile, bursts,
             // strafes, sprints, reloads, throws nades/smoke, pings, swaps weapons, sometimes TPS
+            window.__daily=function(){ return {picks:dailyPicks(),state:JSON.parse(JSON.stringify(dailyState())),xp:CAREER.xp,bump:function(w){ return dailyBump(!!w); },set:function(k,v){ dailyState().prog[k]=v; }}; };
             window.__botPlay=function(on){
               if(!on){ if(window.__bpIv){clearInterval(window.__bpIv);window.__bpIv=null;} for(var k in keys)keys[k]=false; G.firing=false; return; }
               if(window.__bpIv) return;

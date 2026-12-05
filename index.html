@@ -11,6 +11,13 @@
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/assets/key-art.webp" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0d1022" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="LuckyMilitia" />
+    <link rel="apple-touch-icon" href="/assets/ui/icon-192.png" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -331,7 +338,8 @@
               </div>
               <div class="acctRow"><div><div class="acctRowT" id="acctStatusT">PLAYING AS GUEST</div><div class="acctRowS" id="acctStatusS">Progress lasts for this session only — link X to save it.</div></div><button type="button" class="miniBtn" id="linkBtn">LINK X ACCOUNT</button></div>
             </section>
-            <section class="lobbyPanel"><h3>SESSION CHALLENGES</h3><div id="chalList"></div>
+            <section class="lobbyPanel"><h3>DAILY MISSIONS <span id="chalReset" style="float:right;font-weight:800;color:var(--dim);letter-spacing:.14em;"></span></h3><div id="chalList"></div>
+              <h3 style="margin-top:12px;">SESSION CHALLENGES</h3><div id="chalList2"></div>
               <h3 style="margin-top:12px;">UNLOCKS</h3><p class="panelSub" style="margin:0;">Level 2 → RUS SMG, BY15, Recon · Level 3 → DL Q33, Heavy · Level 4 → Ghost. Earn XP from elims, headshots and wins.</p>
             </section>
           </div>
