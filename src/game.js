@@ -370,7 +370,8 @@
         MUSQ.idx=0; MUSQ.bar=0; MUSQ.step=0; MUSQ.round=0; MUSQ.nextT=t+0.08;
         MUSQ.iv=setInterval(mqTick,110); }
       /* real war-music files (Kevin MacLeod, CC-BY) streamed through the music bus; procedural sequencer is the offline fallback */
-      var MQF={files:['war_prelude_and_action','war_hitman','war_volatile_reaction','war_clenched_teeth','war_dangerous'].map(function(f){return 'assets/audio/'+f+'.mp3';}), order:[], idx:0, el:null, fail:false};
+      var MQF={files:['war_prelude_and_action','war_hitman','war_volatile_reaction','war_clenched_teeth','war_dangerous'].map(function(f){return 'assets/audio/'+f+'.mp3';}), src:{}, order:[], idx:0, el:null, fail:false};
+      if(window.__IDB) MQF.files.forEach(function(f){ window.__IDB.url(f).then(function(u){ MQF.src[f]=u; }).catch(function(){}); }); // IDB blob URLs when cached; plain path otherwise
       var RADIO_NAMES={'war_prelude_and_action':'PRELUDE AND ACTION','war_hitman':'HITMAN','war_volatile_reaction':'VOLATILE REACTION','war_clenched_teeth':'CLENCHED TEETH','war_dangerous':'DANGEROUS'};
       function radioSet(t){ var e=document.getElementById('radioTrack'); if(e) e.textContent=t; }
       function mqNext(){
@@ -384,7 +385,8 @@
           MQF.idx=0; }
         var _fkey=MQF.files[MQF.order[MQF.idx]].split('/').pop().replace('.mp3','');
         radioSet(RADIO_NAMES[_fkey]||_fkey.toUpperCase());
-        var el=new Audio(MQF.files[MQF.order[MQF.idx]]), ng=AC.createGain();
+        var _mf=MQF.files[MQF.order[MQF.idx]];
+        var el=new Audio(MQF.src[_mf]||_mf), ng=AC.createGain();
         ng.gain.setValueAtTime(0.0001,t); ng.gain.linearRampToValueAtTime(1,t+2.0); ng.connect(MUS.g); MUSQ.tg=ng;
         var src=AC.createMediaElementSource(el); src.connect(ng); MQF.el=el;
         el.onended=function(){ if(MQF.el===el) mqNext(); };
@@ -5909,6 +5911,7 @@
       /* adds this match's numbers to today's counters; returns XP paid by
          missions this match newly completed (and names them in done[]) */
       function dailyBump(won){
+        if(G.mode==='practice'||TUT.active) return 0; // sandbox runs don't farm dailies
         var ds=dailyState();
         ds.prog.kills=(ds.prog.kills||0)+G.kills;
         ds.prog.heads=(ds.prog.heads||0)+G.headshots;
