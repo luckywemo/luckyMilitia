@@ -812,15 +812,39 @@
            c:[hw,hd,top,bot] + o:true  AABB collider + invisible bullet-blocking hit box
            pick:[names]               keep only named kit meshes, recentered to origin  ---- */
       var ENVP={}, ENVP_W={}, ENVHIT=new THREE.MeshBasicMaterial();
-      function envProp(id,fn){
-        if(ENVP[id]) return fn(ENVP[id]);
-        (ENVP_W[id]=ENVP_W[id]||[]).push(fn);
-        if(ENVP_W[id].length>1||!THREE.GLTFLoader) return;
-        new THREE.GLTFLoader().load('assets/models/env/'+id+'/'+id+'_opt.glb',function(gl){
+      /* deferred-load gate (touch): buildLayouts queues every map's GLB wants at boot, but only
+         the ACTIVE map's props ever fetch+parse — the whole-set RAM dump is what jetsam-killed iOS.
+         Waiters carry their target group g; lazyMapOf resolves g→map key; lazyActivate releases them. */
+      var _lazyMk=null;
+      function lazyMapOf(g){
+        if(!g) return null;
+        if(g===scene||g===skylineG) return 'yard'; // base-world dressing belongs to the yard arena
+        for(var k in mapExtras){ var e=mapExtras[k]; if(e.group===g||e.group.children.indexOf(g)>-1) return k; }
+        return null;
+      }
+      function _lazyGo(g){
+        if(!g||!PL_LIGHT) return true;          // untagged caller or desktop: always go
+        if(_lazyMk===null) return false;         // boot: nothing activated yet — hold all tagged wants
+        var k=lazyMapOf(g); return k===null||k===_lazyMk; // unbound groups stay eager; bound ones wait for their map
+      }
+      function _kitFire(W,s){ W.list=W.list.filter(function(e){ if(_lazyGo(e.g)){ e.f(s); return false; } return true; }); }
+      function _kitLoad(key){
+        var W=ENVP_W[key]; if(!W||W.issued||!THREE.GLTFLoader) return; W.issued=true;
+        new THREE.GLTFLoader().load(W.url,function(gl){
           var s=gl.scene;
           s.traverse(function(k){ if(k.isMesh){ k.castShadow=true; k.receiveShadow=true; } });
-          ENVP[id]=s; ENVP_W[id].forEach(function(f){f(s)}); delete ENVP_W[id];
-        },undefined,function(){ var s=new THREE.Group(); ENVP[id]=s; (ENVP_W[id]||[]).forEach(function(f){f(s)}); delete ENVP_W[id]; }); // failed prop → empty group: invisible, uncollided, still ticks
+          ENVP[key]=s; _kitFire(W,s);
+        },undefined,function(){ var s=new THREE.Group(); ENVP[key]=s; _kitFire(W,s); }); // failed prop → empty group: invisible, uncollided, still ticks
+      }
+      function lazyActivate(key){
+        _lazyMk=key;
+        for(var k in ENVP_W){ var W=ENVP_W[k]; if(ENVP[k]) _kitFire(W,ENVP[k]);
+          if(W.list.some(function(e){ return _lazyGo(e.g); })) _kitLoad(k); }
+      }
+      function envProp(id,fn,g){
+        if(ENVP[id]) return fn(ENVP[id]);
+        (ENVP_W[id]=ENVP_W[id]||{list:[],issued:false,url:'assets/models/env/'+id+'/'+id+'_opt.glb'}).list.push({f:fn,g:g});
+        if(_lazyGo(g)) _kitLoad(id);
       }
       // measure the placed clone's real bounds → collider + bullet blocker that match the visual
       function autoCol(M,m){ var bb=new THREE.Box3().setFromObject(m); if(bb.isEmpty())return;
@@ -845,22 +869,17 @@
           m.position.x=x; m.position.z=z; if(o.y)m.position.y=o.y;
           if(o.ry)m.rotation.y=o.ry; if(o.sc)m.scale.setScalar(o.sc); if(o.rx)m.rotation.x=o.rx; if(o.rz)m.rotation.z=o.rz;
           if(auto) autoCol(M,m);
-          M.g.add(m); });
+          M.g.add(m); },M.g);
       }
       /* generic kit loader — Quaternius veg, Kenney buildings/roads (assets/models/*, CC0) */
-      function kitProp(path,fn){
+      function kitProp(path,fn,g){
         var key='kit:'+path;
         if(ENVP[key]) return fn(ENVP[key]);
-        (ENVP_W[key]=ENVP_W[key]||[]).push(fn);
-        if(ENVP_W[key].length>1||!THREE.GLTFLoader) return;
-        new THREE.GLTFLoader().load('assets/models/'+path,function(gl){
-          var s=gl.scene;
-          s.traverse(function(k){ if(k.isMesh){ k.castShadow=true; k.receiveShadow=true; } });
-          ENVP[key]=s; ENVP_W[key].forEach(function(f){f(s)}); delete ENVP_W[key];
-        },undefined,function(){ var s=new THREE.Group(); ENVP[key]=s; (ENVP_W[key]||[]).forEach(function(f){f(s)}); delete ENVP_W[key]; });
+        (ENVP_W[key]=ENVP_W[key]||{list:[],issued:false,url:'assets/models/'+path}).list.push({f:fn,g:g});
+        if(_lazyGo(g)) _kitLoad(key);
       }
-      function vegProp(id,fn){ kitProp('veg/'+id+'.glb',fn); }
-      function bldgProp(id,fn){ kitProp('bldg/'+id+'.glb',fn); }
+      function vegProp(id,fn,g){ kitProp('veg/'+id+'.glb',fn,g); }
+      function bldgProp(id,fn,g){ kitProp('bldg/'+id+'.glb',fn,g); }
       /* downloaded vehicles — normalize to real-world length o.len on the ground, auto-collider */
       function vehProp(M,id,x,z,o){ o=o||{};
         kitProp('vehicles/'+id+'.glb',function(src){ var m=src.clone(true);
@@ -872,13 +891,14 @@
           autoCol(M,wrap); M.g.add(wrap);
           if(o.wreck){ m.traverse(function(k){ if(k.isMesh){ var mt=k.material; if(mt&&mt.color){ mt=mt.clone(); mt.color.offsetHSL(0,-0.5,-0.32); k.material=mt; } } });
             puffSmoke(new THREE.Vector3(x,0.8,z),2,0x2a2a2a); }
-        });
+        },M.g);
       }
       /* pre-warm the picked map's assets during lobby idle — GLBs parse now instead of mid-deploy */
       var _prewarmed=null;
       function prewarmMap(key){
         if(_prewarmed===key) return; _prewarmed=key;
         var cfg=MAPCFG[key]; if(!cfg) return;
+        lazyActivate(key); // touch: the picked map's GLB set streams during lobby idle — bounded to ~one map, not all eleven
         var env=cfg.env||'base', vg;
         if(env==='farmland'||env==='villa'||env==='region') vg=['grass','grass_wispy','pebble','bush'];
         else if(env==='desert'||env==='testtown'||env==='industrial') vg=['pebble','dead_c','grass_wispy'];
@@ -905,18 +925,21 @@
       var PL_BLDG=['bld_a','bld_b','bld_c','bld_d','bld_e','bld_i','bld_j','bld_k','bld_l','bld_m','bld_n','bld_o','bld_p','bld_q','bld_r','bld_s','bld_t','bld_u','cons_barrier','cons_cone','light_sq','road_crossing','road_straight'];
       var PL_VEH=['car_0','car_1','car_3','car_4','car_5','truck_0','truck_1','truck_2','truck_3'];
       var PL_OP=['soldier_bot.glb','soldier_lobby.glb','weapon_rifle.glb','weapon_shotgun.glb','weapon_smg.glb','weapon_sniper.glb'];
+      var PL_LIGHT=(('ontouchstart' in window)||navigator.maxTouchPoints>0); // touch: warm bytes only — the parse/decode jobs hold ~200MB in RAM+GPU and jetsam-kill iOS tabs
       function plEnqueue(){ // build the queue once — dedup via PL.seen so re-picks cost nothing
         function add(key,fn){ if(PL.seen[key]) return; PL.seen[key]=1; PL.total++; PL.q.push(fn); }
-        PL_ENV.forEach(function(id){ add('env:'+id,function(){ envProp(id,plTick); }); });
-        PL_VEG.forEach(function(id){ add('veg/'+id,function(){ vegProp(id,plTick); }); });
-        PL_BLDG.forEach(function(id){ add('bldg/'+id,function(){ bldgProp(id,plTick); }); });
-        PL_VEH.forEach(function(id){ add('veh/'+id,function(){ kitProp('vehicles/'+id+'.glb',plTick); }); });
-        PL_OP.forEach(function(f){ add('op/'+f,function(){ kitProp('operator/'+f,plTick); }); });
-        ['rifle','smg','sniper','shotgun','pistol','revolver'].forEach(function(f){ add('weap/'+f,function(){ kitProp('weapons/'+f+'.glb',plTick); }); });
-        Object.keys(TEXSETS).forEach(function(k){ var s=TEXSETS[k], base='assets/tex/'+k+'/'+s.p+'_1K-JPG_';
-          ['Color','NormalGL','Roughness',s.ao?'AmbientOcclusion':null,s.met?'Metalness':null].forEach(function(m){
-            if(!m) return; var u=base+m+'.jpg'; add(u,function(){ plTex(u); }); }); });
-        ['kloppenheim','kloppenheim_06','urban_street_01','urban_alley_01'].forEach(function(k){ var u='assets/tex/sky_'+k+'.jpg'; add(u,function(){ plImg(u); }); });
+        if(!PL_LIGHT){
+          PL_ENV.forEach(function(id){ add('env:'+id,function(){ envProp(id,plTick); }); });
+          PL_VEG.forEach(function(id){ add('veg/'+id,function(){ vegProp(id,plTick); }); });
+          PL_BLDG.forEach(function(id){ add('bldg/'+id,function(){ bldgProp(id,plTick); }); });
+          PL_VEH.forEach(function(id){ add('veh/'+id,function(){ kitProp('vehicles/'+id+'.glb',plTick); }); });
+          PL_OP.forEach(function(f){ add('op/'+f,function(){ kitProp('operator/'+f,plTick); }); });
+          ['rifle','smg','sniper','shotgun','pistol','revolver'].forEach(function(f){ add('weap/'+f,function(){ kitProp('weapons/'+f+'.glb',plTick); }); });
+          Object.keys(TEXSETS).forEach(function(k){ var s=TEXSETS[k], base='assets/tex/'+k+'/'+s.p+'_1K-JPG_';
+            ['Color','NormalGL','Roughness',s.ao?'AmbientOcclusion':null,s.met?'Metalness':null].forEach(function(m){
+              if(!m) return; var u=base+m+'.jpg'; add(u,function(){ plTex(u); }); }); });
+          ['kloppenheim','kloppenheim_06','urban_street_01','urban_alley_01'].forEach(function(k){ var u='assets/tex/sky_'+k+'.jpg'; add(u,function(){ plImg(u); }); });
+        }
         MQF.files.forEach(function(u){ add(u,function(){ plFetch(u); }); });
         ['yard','docks','dust','shipment','frost','nuke','rust','raid','dome','valley','region'].forEach(function(k){ var u='assets/ui/thumbs/'+k+'.png'; add(u,function(){ plImg(u); }); });
         ['assets/logo.webp','assets/key-art.webp','assets/soldier-poster.webp','assets/models/soldier.glb','assets/models/soldier_swat.glb','assets/models/soldier_green.glb','assets/models/char_punk.glb','assets/models/char_casual.glb','assets/models/char_hoodie.glb','assets/models/char_worker.glb','assets/models/char_farmer.glb','assets/models/char_suit.glb','assets/models/char_adventurer.glb','assets/models/char_beach.glb','assets/models/char_king.glb','assets/models/char_astronaut.glb','assets/models/show_warrior.glb','assets/models/show_armored.glb','assets/models/show_scout.glb','assets/models/show_lawman.glb','assets/models/show_trooper.glb'].forEach(function(u){ add(u,function(){ plFetch(u); }); });
@@ -936,7 +959,7 @@
         (o.bldg?bldgProp:vegProp)(id,function(src){ var m=src.clone(true);
           m.position.set(x,o.y||0,z); if(o.ry)m.rotation.y=o.ry; if(o.sc)m.scale.setScalar(o.sc);
           if(auto) autoCol(M,m);
-          M.g.add(m); });
+          M.g.add(m); },M.g);
       }
       // Generated equirect sky → PMREM → scene.environment: gives metals/glass real reflections
       // (no HDR loader in the vendored UMD build, so we bake a canvas sky to match the sun).
@@ -2773,17 +2796,24 @@
         CAMO:{yard:[1,1,1],docks:[0.74,0.8,0.9],dust:[1.18,1.02,0.74],shipment:[0.9,0.88,0.84],frost:[1.5,1.55,1.65]},
         GEAR:[['mask','headset'],['gasmask'],['nvg','mask'],['hood','mask'],['shemagh','goggles'],['headset','goggles'],['nvg','headset'],['hood','gasmask'],['shemagh','headset']]};
       OPB.ready=function(){ return !!(OPB.gltf && OPB.n===OPB.kinds.length); };
-      try{ if(THREE.GLTFLoader && THREE.SkeletonUtils){
-        var _opL=new THREE.GLTFLoader();
-        _opL.load('assets/models/operator/soldier_bot.glb', function(gl){ OPB.clips={}; gl.animations.forEach(function(c){ OPB.clips[c.name]=c; }); OPB.gltf=gl; },
-          undefined, function(e){ console.warn('Soldier body failed to load, using fallback bots.', e); OPB.failed=true; loadQuaterniusSoldier(); });
-        OPB.kinds.forEach(function(k){ _opL.load('assets/models/operator/weapon_'+k+'.glb', function(gl){
-          var s=gl.scene; s.updateMatrixWorld(true); var bb=new THREE.Box3().setFromObject(s), v=new THREE.Vector3(), sum=new THREE.Vector3(), c=0;
-          s.traverse(function(o){ if(!o.isMesh) return; o.castShadow=true; var p=o.geometry.attributes.position;
-            for(var i=0;i<p.count;i++){ v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld); if(v.x>bb.max.x-0.03){ sum.add(v); c++; } } });
-          OPB.guns[k]=s; OPB.gi[k]={muzzle:c?sum.divideScalar(c):new THREE.Vector3(bb.max.x,0,0)}; OPB.n++;
-        }, undefined, function(e){ console.warn('Weapon model failed to load.', e); if(!OPB.failed){ OPB.failed=true; loadQuaterniusSoldier(); } }); });
-      } }catch(e){}
+      function loadOpPack(){ // retryable — a failed GLB (iOS memory kill mid-parse) used to strand OPB forever
+        try{ if(!THREE.GLTFLoader || !THREE.SkeletonUtils || OPB._inf) return; OPB._inf=true;
+          var _pend=1+OPB.kinds.length, _opL=new THREE.GLTFLoader();
+          function _fin(){ if(--_pend<=0) OPB._inf=false; }
+          if(OPB.gltf) _fin();
+          else _opL.load('assets/models/operator/soldier_bot.glb', function(gl){ OPB.clips={}; gl.animations.forEach(function(c){ OPB.clips[c.name]=c; }); OPB.gltf=gl; _fin(); },
+            undefined, function(e){ console.warn('Soldier body failed to load, using fallback bots.', e); OPB.failed=true; loadQuaterniusSoldier(); _fin(); });
+          OPB.kinds.forEach(function(k){ if(OPB.guns[k]) return _fin();
+            _opL.load('assets/models/operator/weapon_'+k+'.glb', function(gl){
+              var s=gl.scene; s.updateMatrixWorld(true); var bb=new THREE.Box3().setFromObject(s), v=new THREE.Vector3(), sum=new THREE.Vector3(), c=0;
+              s.traverse(function(o){ if(!o.isMesh) return; o.castShadow=true; var p=o.geometry.attributes.position;
+                for(var i=0;i<p.count;i++){ v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld); if(v.x>bb.max.x-0.03){ sum.add(v); c++; } } });
+              OPB.guns[k]=s; OPB.gi[k]={muzzle:c?sum.divideScalar(c):new THREE.Vector3(bb.max.x,0,0)}; OPB.n++; _fin();
+            }, undefined, function(e){ console.warn('Weapon model failed to load.', e); if(!OPB.failed){ OPB.failed=true; loadQuaterniusSoldier(); } _fin(); }); });
+        }catch(e){ OPB._inf=false; }
+      }
+      function opKick(){ if(OPB.ready()) return; var n=performance.now(); if(n-(OPB._rt||0)>4000){ OPB._rt=n; loadOpPack(); loadQuaterniusSoldier(); } }
+      loadOpPack();
       loadQuaterniusSoldier();
       var _gearM=null;
       function opGearMats(){
@@ -2861,14 +2891,20 @@
          Driven through the same opPose IK the bots use, aimed at the camera's point ---- */
       var tpsBot=null, _tF=new THREE.Vector3(), _tR=new THREE.Vector3(), _tA=new THREE.Vector3(), _tB=new THREE.Vector3(), _tP=new THREE.Vector3();
       var TPS_GUN={m4:'rifle',smg:'smg',sniper:'sniper',shotgun:'shotgun',pistol:'smg',revolver:'smg'}; // OPB has no pistol model — compact smg reads closest one-handed
+      function tpsRigFor(wantChar){
+        if(wantChar==='soldier') return SOLDIER.gltf?SOLDIER:null;
+        for(var ci=0;ci<SOL_EXTRA.length;ci++){ var d2=SOL_EXTRA[ci]; if(d2.url.indexOf(wantChar)>-1 && d2.dst.gltf) return d2.dst; }
+        return null;
+      }
       function tpsEnsure(){
         var wantChar=LO.char||'op';
-        if(tpsBot && tpsBot.charId!==wantChar){ scene.remove(tpsBot.mesh); tpsBot=null; } // picker changed — rebuild the body
+        if(tpsBot && tpsBot.charId!==wantChar){ // picker changed — rebuild, but only once the wanted body can actually be made; keep showing the fallback until it lands
+          if(wantChar==='op' ? OPB.ready() : tpsRigFor(wantChar)){ scene.remove(tpsBot.mesh); tpsBot=null; }
+          else return tpsBot;
+        }
         if(tpsBot) return tpsBot;
         if(wantChar!=='op'){
-          var rig=null;
-          if(wantChar==='soldier') rig=SOLDIER.gltf?SOLDIER:null;
-          else for(var ci=0;ci<SOL_EXTRA.length;ci++){ var d2=SOL_EXTRA[ci]; if(d2.url.indexOf(wantChar)>-1 && d2.dst.gltf){ rig=d2.dst; break; } }
+          var rig=tpsRigFor(wantChar);
           if(rig){
             var mg=makeModelBot(rig), mu=mg.userData;
             mu.barBg.visible=mu.barFg.visible=false;
@@ -2879,7 +2915,7 @@
             return tpsBot;
           } // rig still loading — fall through to the operator until it lands
         }
-        if(!OPB.ready()) return null;
+        if(!OPB.ready()){ opKick(); return null; } // rigs still landing or a GLB parse died — retry on a slow tick
         var g=makeOpBot(), u=g.userData;
         u.barBg.visible=false; u.barFg.visible=false; if(u.mark) u.mark.visible=false;
         scene.add(g);
@@ -3213,6 +3249,7 @@
         sp = sp || spawnPoints[(Math.random()*spawnPoints.length)|0];
         var _sr=pickSolRig();
         if(_sr&&_sr.needGun&&!OPB.guns.rifle) _sr=null; // wrist-attach rigs need the OPB rifle — don't spawn a bare-handed fighter
+        opKick(); // OPB still missing? re-issue the GLB loads on a slow tick so bots/TPS self-heal
         var mesh=OPB.ready()? (_sr && Math.random()<0.75 ? makeModelBot(_sr) : makeOpBot()) : (_sr? makeModelBot(_sr) : makeBotMesh()); scene.add(mesh);
         var df=diff();
         var hp = Math.round((100 + (wave-1)*15) * df.hp);
@@ -5314,6 +5351,7 @@
       }
       function applyMap(key){
         var c=MAPCFG[key]||MAPCFG.yard; G.map=key;
+        lazyActivate(key); // touch: release this map's queued prop loads — every other map's stays parked
         scene.background=new THREE.Color(c.sky); scene.fog.color.setHex(c.fog); scene.fog.far=c.fogFar*0.86; scene.fog.near=Math.max(18,c.fogFar*0.24); // haze sits closer — atmospheric depth
         setSky(c.skyTop, c.sky, c.skyBot);
         if(skyDome) skyDome.material.uniforms.sunCol.value.setHex(c.sun);
@@ -6363,7 +6401,7 @@
           // FPS viewmodel, otherwise you'd see a lone gun floating out of an invisible chest
           G._tpsNear = camera.position.distanceTo(_tA)<1.05;
           if(G._tpsNear && tpsBot) tpsBot.mesh.visible=false;
-        } else { if(tpsBot) tpsBot.mesh.visible=false; G._tpsNear=false; }
+        } else { if(tpsBot) tpsBot.mesh.visible=false; G._tpsNear = G.tps && _dk<=0 && !tpsBot; } // rig still loading — fall back to the FPS viewmodel rather than leaving the player naked
         /* ---- infil swoop: deploy opens high behind your spawn, dives a descending
            arc over the field, and settles exactly on your eyes as control hands off —
            one continuous shot with letterbox bars, not a parked orbit ---- */
