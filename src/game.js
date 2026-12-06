@@ -3745,7 +3745,7 @@
           if(hit.bot){
             anyHit=true; if(hit.head) anyHead=true; G.hits++;
             var dmg = Math.round((hit.head? w.head : w.dmg) * dmgFalloff(w,hit.dist));
-            if(hit.bot.np){ NET.send({t:'hit',id:hit.bot.id,dmg:dmg,head:hit.head?1:0}); } // remote human — their client owns their HP
+            if(hit.bot.np){ if(hit.bot.team!==0) NET.send({t:'hit',id:hit.bot.id,dmg:dmg,head:hit.head?1:0}); } // remote human — their client owns their HP; no friendly fire
             else hit.bot.hp-=dmg;
             hit.bot.hitFlash=0.12; hit.bot.lastHit={x:player.pos.x,z:player.pos.z,head:hit.head,boom:false};
             hit.bot.pDmg=(hit.bot.pDmg||0)+dmg; hit.bot.pDmgT=performance.now(); // assist tracking
@@ -3913,7 +3913,7 @@
             else startSpectate();
           }
           else if(G.mode==='waves'||G.mode==='infected'||G.mode==='ops'){ endGame(false); }
-          else { if(G.mode==='kc') dropTag(player.pos.x,player.pos.z,true); else if(G.mode==='ffa'){ var la=G.lastAttackerBot; if(la){ la.kills=(la.kills||0)+1; G.enemyKills=Math.max(G.enemyKills,la.kills); } } else if(G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf') G.enemyKills++; var tr2=document.getElementById('teamRedNum'); if(tr2) tr2.textContent=G.enemyKills; killfeed('<em>'+G.lastAttackerName+'</em> <b>▸ AR ▸</b> You'); if((G.mode==='tdm' && G.enemyKills>=40) || (G.mode==='duel' && G.enemyKills>=10) || (G.mode==='ffa' && G.enemyKills>=30)){ endGame(false); } else { centerMessage('ELIMINATED — RESPAWNING',1400); G.respawnT=1.6; showDeath(); } }
+          else { if(G.mode==='kc') dropTag(player.pos.x,player.pos.z,true); else if(G.mode==='ffa'){ var la=G.lastAttackerBot; if(la){ la.kills=(la.kills||0)+1; G.enemyKills=Math.max(G.enemyKills,la.kills); } } else if(G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf') G.enemyKills++; var tr2=document.getElementById('teamRedNum'); if(tr2) tr2.textContent=G.enemyKills; killfeed('<em>'+G.lastAttackerName+'</em> <b>▸ AR ▸</b> You'); if((G.mode==='tdm' && G.enemyKills>=(G.mp&&NET.mode==='duel'?20:40)) || (G.mode==='duel' && G.enemyKills>=10) || (G.mode==='ffa' && G.enemyKills>=30)){ endGame(false); } else { centerMessage('ELIMINATED — RESPAWNING',1400); G.respawnT=1.6; showDeath(); } }
         }
         updateHealthHUD();
       }
@@ -4566,6 +4566,11 @@
           title.textContent=G.mode==='kc'?'KILL CONFIRMED · FIRST TO 30':'FREE-FOR-ALL · FIRST TO 30';
           main.textContent=G.mode==='kc'?('CONFIRMS '+G.teamKills+' — '+G.enemyKills):('YOU '+G.kills+' — LEADER '+G.enemyKills);
           sub.textContent=G.mode==='kc'?'Grab red tags to score · grab blue tags to deny':'No teams · every bot is hostile';
+        } else if(G.mp&&NET.mode==='duel'){
+          bar.style.display='block'; pips.style.display='none';
+          title.textContent='1V1 DUEL · FIRST TO 20';
+          main.textContent='YOU '+G.kills+' — '+G.enemyKills+' OPPONENT';
+          sub.textContent='Live opponent · first to 20 eliminations wins.';
         } else if(G.mode==='duel'){
           bar.style.display='block'; pips.style.display='none';
           title.textContent='1V1 DUEL · FIRST TO 10';
@@ -5469,6 +5474,7 @@
         updateLoadoutBar();
         var _nn2=document.getElementById('nadeNum'); if(_nn2) _nn2.textContent=String(G.nades); var _sn2=document.getElementById('stunNum'); if(_sn2) _sn2.textContent=String(G.stuns||G.smokes||0); var _sb=document.getElementById('stunBox'); if(_sb) _sb.style.display=(G.stuns||G.smokes)>0?'block':'none'; var _tl=document.getElementById('tacLbl'); if(_tl) _tl.textContent=G.stuns>0?'STUN':'SMOKE'; var _ct=document.getElementById('comboTag'); if(_ct) _ct.classList.remove('on'); var _kf=document.getElementById('killfeed'); if(_kf) _kf.innerHTML=''; var _ab=document.getElementById('airBtn'); if(_ab) _ab.classList.remove('ready'); var _ub=document.getElementById('uavBtn'); if(_ub) _ub.classList.remove('ready'); var _eb2=document.getElementById('empBtn'); if(_eb2) _eb2.classList.remove('ready'); var _hb2=document.getElementById('heliBtn'); if(_hb2) _hb2.classList.remove('ready'); document.body.classList.remove('scoped'); G.firing=false; G.betweenT=0; G.shake=0; G.streak=0; G.bestStreak=0; G.ads=false; var _adsB=document.getElementById('adsBtn'); if(_adsB) _adsB.classList.remove('on');
         var _tb=document.getElementById('teamBlueNum'); if(_tb) _tb.textContent='0'; var _tr=document.getElementById('teamRedNum'); if(_tr) _tr.textContent='0'; var _st=document.getElementById('streakTag'); if(_st) _st.style.display='none';
+        if(!(G.mp&&NET.mode==='duel')){ var _bs2=document.querySelector('#teamBlue small'), _rs2=document.querySelector('#teamRed small'); if(_bs2) _bs2.textContent='YOUR TEAM'; if(_rs2) _rs2.textContent='ENEMY'; } // undo the duel relabel
         scoreNum.textContent='0'; killNum.textContent='0 ELIMINATIONS';
         reloadHint.textContent=''; timerEl.textContent='3:00';
         updateHealthHUD(); updateAmmoHUD();
@@ -5520,7 +5526,8 @@
         }]
       ];
       /* ============ Multiplayer (P1) — WebSocket rooms: remote humans render as np rigs ============ */
-      var NET={ws:null,open:false,id:null,team:0,wantMp:false,sendT:0,remotes:{},roster:[],inRoom:false,roomMap:null,joinSeq:0,ready:false,serverV:0};
+      var NET={ws:null,open:false,id:null,team:0,wantMp:false,sendT:0,remotes:{},roster:[],inRoom:false,roomMap:null,joinSeq:0,ready:false,serverV:0,mode:'tdm',prefMode:'tdm',prefTeam:-1};
+      try{ NET.prefMode=localStorage.getItem('lm_mpMode')==='duel'?'duel':'tdm'; NET.prefTeam=localStorage.getItem('lm_mpTeam')==='0'?0:(localStorage.getItem('lm_mpTeam')==='1'?1:-1); }catch(e){}
       function wsURL(){ // LM_WS only applies on public hosts — localhost/LAN always keep their own relay so dev + home play hit the local server
         var local=/^(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|.*\.local$)/.test(location.hostname);
         if(window.LM_WS && !local) return window.LM_WS;
@@ -5536,7 +5543,7 @@
         var _opened=false, _seq=++NET.joinSeq;
         var openSock=function(){ if(_opened||_seq!==NET.joinSeq) return; _opened=true;
           try{ NET.ws=new WebSocket(wsURL()); }catch(e){ mpCardState('SERVER OFFLINE'); try{ lmToast('Could not reach the match server.'); }catch(e2){} NET.wantMp=false; return; }
-          NET.ws.onopen=function(){ NET.open=true; NET.send({t:'join',name:playerName(),char:LO.char||'op',weap:G.weapon||'m4',map:'yard'}); }; // pinned to yard — one room everyone lands in
+          NET.ws.onopen=function(){ NET.open=true; NET.send({t:'join',name:playerName(),char:LO.char||'op',weap:G.weapon||'m4',map:'yard',mode:NET.prefMode,team:NET.prefTeam}); }; // pinned to yard — one room everyone lands in
           NET.ws.onmessage=function(ev){ var m; try{ m=JSON.parse(ev.data); }catch(e){ return; } netMsg(m); };
           NET.ws.onclose=function(){ var was=G.mp, want=NET.wantMp, inRm=NET.inRoom; NET.open=false; NET.wantMp=false; NET.inRoom=false; for(var id in NET.remotes) netDrop(+id);
             if(inRm){ var sub=el('mpRoomSub'); if(sub) sub.textContent='CONNECTION LOST — LEAVE AND REJOIN'; }
@@ -5562,13 +5569,14 @@
         for(var id in NET.remotes) netDrop(+id); }
       function netMsg(m){
         NET.log=(NET.log||[]); NET.log.push(m.t); if(NET.log.length>30) NET.log.shift();
-        if(m.t==='welcome'){ for(var _w in NET.remotes) netDrop(+_w); NET.id=m.id; NET.team=m.team; NET.ready=false; NET.serverV=+m.v||0; mpCardState('FIND A ROOM');
+        if(m.t==='welcome'){ for(var _w in NET.remotes) netDrop(+_w); NET.id=m.id; NET.team=m.team; NET.ready=false; NET.serverV=+m.v||0; NET.mode=m.mode==='duel'?'duel':'tdm'; mpCardState('FIND A ROOM');
           pickMode='tdm'; pickDiff='regular'; pickMap=m.map||pickMap; NET.roomMap=m.map||'yard';
           NET.roster=(m.players||[]).slice(); mpRoomShow(); return; }
         if(NET.inRoom){ // waiting lobby — roster msgs update the list, everything else waits for deploy
           if(m.t==='+p'&&m.p&&m.p.id!==NET.id){ if(!NET.roster.some(function(r){return r.id===m.p.id})) NET.roster.push(m.p); mpRoomRender(); }
           else if(m.t==='-p'){ NET.roster=NET.roster.filter(function(r){return r.id!==m.id}); mpRoomRender(); }
           else if(m.t==='ready'){ for(var ri=0;ri<NET.roster.length;ri++) if(NET.roster[ri].id===m.id){ NET.roster[ri].ready=m.on; break; } mpRoomRender(); }
+          else if(m.t==='team'){ for(var ti=0;ti<NET.roster.length;ti++) if(NET.roster[ti].id===m.id){ NET.roster[ti].team=m.team; break; } if(m.id===NET.id) NET.team=m.team; mpRoomRender(); }
           else if(m.t==='start'){ var ss=el('mpRoomSub'); if(ss) ss.textContent='ALL READY — DEPLOYING…';
             var dd2=el('mpDeploy'); if(dd2) dd2.textContent='DEPLOYING…';
             var _sq=NET.joinSeq; setTimeout(function(){ if(_sq===NET.joinSeq) mpStartNow(); }, Math.max(0,Math.min(8000,+m.d||1200))); } // a stale timer must not deploy a different room
@@ -5583,14 +5591,12 @@
           sShot(fo.x,fo.z,fo.y,m.w); }
         else if(m.t==='hit'){ // a remote human shot me — my client owns my HP
           if(!G.mp||G.state!=='playing'||G.countdown>0||G.prematch>0||G.over) return; // no damage outside a live MP match
+          var sb2=NET.remotes[m.by]; if(sb2&&sb2.team===0) return; // teammates can't hurt me — a modified client can send 'hit' anyway
           G.lastAttackerName=m.byName||'Hostile'; G._netKiller=m.by; G._netHead=!!m.head; G._netHurtT=performance.now();
-          var sb2=NET.remotes[m.by]; var fp=(m.pos&&m.pos.length===3)?{x:m.pos[0],y:m.pos[1],z:m.pos[2]}:(sb2?{x:sb2.pos.x,y:sb2.pos.y,z:sb2.pos.z}:null);
+          var fp=(m.pos&&m.pos.length===3)?{x:m.pos[0],y:m.pos[1],z:m.pos[2]}:(sb2?{x:sb2.pos.x,y:sb2.pos.y,z:sb2.pos.z}:null);
           damagePlayer(+m.dmg||20, fp); }
         else if(m.t==='dead'){ var vb=NET.remotes[m.id], kb=NET.remotes[m.by]; NET.deadSeen=(NET.deadSeen||0)+1;
-          if(m.id===NET.id){ // the relay echoes our own death too — count it for the other team so every client's score matches
-            if(NET.team===0){ G.enemyKills++; var _tr4=document.getElementById('teamRedNum'); if(_tr4) _tr4.textContent=G.enemyKills; if(G.enemyKills>=40) endGame(false); }
-            else { G.teamKills++; var _tb5=document.getElementById('teamBlueNum'); if(_tb5) _tb5.textContent=G.teamKills; if(G.teamKills>=40) endGame(true); }
-            return; }
+          // own death is counted in damagePlayer's local path — the relay never echoes 'dead' to the victim
           var vname=vb?vb.name:'fighter', kname=(m.by===NET.id)?'You':(kb?kb.name:'Hostile');
           NET.lastFeed=kname+' ▸ AR ▸ '+vname+(m.head?' · HEADSHOT':'');
           killfeed(kname+' <b>▸ AR ▸</b> <em>'+vname+'</em>'+(m.head?' · HEADSHOT':''));
@@ -5599,8 +5605,10 @@
             scoreNum.textContent=G.score; killNum.textContent=G.kills+' ELIMINATIONS';
             hitmark.classList.remove('pop','head'); void hitmark.offsetWidth; hitmark.classList.add('pop','kill'); sKill();
             feedMsg((m.head?'<b>HEADSHOT</b> +150':'Elimination <b>+100</b>')+' &nbsp;·&nbsp; '+G.kills+' total');
-            if(vb&&vb.team===1){ G.teamKills++; var tb=document.getElementById('teamBlueNum'); if(tb) tb.textContent=G.teamKills; if(G.teamKills>=40) endGame(true); } }
-          else if(vb&&vb.team===0){ G.enemyKills++; var tr3=document.getElementById('teamRedNum'); if(tr3) tr3.textContent=G.enemyKills; if(G.enemyKills>=40) endGame(false); } }
+            if(NET.mode==='duel'){ var _tb6=document.getElementById('teamBlueNum'); if(_tb6) _tb6.textContent=G.kills; if(G.kills>=20) endGame(true); }
+            else if(vb&&vb.team===1){ G.teamKills++; var tb=document.getElementById('teamBlueNum'); if(tb) tb.textContent=G.teamKills; if(G.teamKills>=40) endGame(true); } }
+          else if(vb&&vb.team===0&&kb&&kb.team===1){ G.enemyKills++; var tr3=document.getElementById('teamRedNum'); if(tr3) tr3.textContent=G.enemyKills; if(G.enemyKills>=40) endGame(false); } // enemy fragged my teammate — a fall/env death (by=0) scores nobody
+          else if(vb&&vb.team===1&&kb&&kb.team===0){ G.teamKills++; var tb3=document.getElementById('teamBlueNum'); if(tb3) tb3.textContent=G.teamKills; if(G.teamKills>=40) endGame(true); } } // a teammate fragged an enemy — counts on every client
         else if(m.t==='snap'&&m.s){ for(var id in m.s){ var b=NET.remotes[id]; if(!b) continue; var s=m.s[id]; if(!s||!s.p) continue;
           b.npT.set(+s.p[0]||0,+s.p[1]||0,+s.p[2]||0); b.npYaw=+s.yaw||0; b.npPitch=+s.pitch||0; if(typeof s.hp==='number') b.hp=s.hp;
           if(b.dead&&s.hp>0) netRevive(b); } }
@@ -5647,8 +5655,13 @@
       function mpRoomRender(){
         var mapL=(MAPCFG[NET.roomMap]||{}).label||'TRAINING YARD';
         var nR=0; NET.roster.forEach(function(p){ if(p.ready) nR++; });
-        var sub=el('mpRoomSub'); if(sub) sub.textContent=mapL+' · TEAM DEATHMATCH · '+NET.roster.length+' FIGHTER'+(NET.roster.length===1?'':'S')
+        var modeL=NET.mode==='duel'?'1V1 DUEL · FIRST TO 20':'TEAM DEATHMATCH';
+        var sub=el('mpRoomSub'); if(sub) sub.textContent=mapL+' · '+modeL+' · '+NET.roster.length+' FIGHTER'+(NET.roster.length===1?'':'S')
           +(NET.roster.length<2?' — WAITING FOR PLAYERS':' · '+nR+'/'+NET.roster.length+' READY'+(NET.ready&&nR<NET.roster.length?' — WAITING':''));
+        var mt=el('mpModeTdm'), md=el('mpModeDuel'), tb=el('mpTeamBlue'), tr=el('mpTeamRed');
+        if(mt) mt.classList.toggle('on', NET.mode==='tdm'); if(md) md.classList.toggle('on', NET.mode==='duel');
+        if(tb) tb.classList.toggle('on', NET.team===0); if(tr) tr.classList.toggle('on', NET.team===1);
+        var trow=el('mpTeamRow'); if(trow) trow.style.display=NET.mode==='duel'?'none':'grid'; // 1v1 has no side to pick
         var db=el('mpDeploy'); if(db) db.textContent=NET.serverV<2?'DEPLOY':(NET.ready?'READY ✓ — TAP TO STAND DOWN':'DEPLOY');
         var blue=el('mpBlue'), red=el('mpRed'); if(!blue||!red) return; blue.innerHTML=''; red.innerHTML='';
         NET.roster.forEach(function(p){ var d=document.createElement('div'); d.className='rp'+(p.id===NET.id?' you':'');
@@ -5666,9 +5679,18 @@
         if(!NET.inRoom) return;
         NET.ready=false; NET.inRoom=false; var r=el('mpRoom'); if(r) r.style.display='none';
         pickMode='tdm'; pickDiff='regular'; pickMap=NET.roomMap||pickMap;
+        var _bs=document.querySelector('#teamBlue small'), _rs=document.querySelector('#teamRed small'); // duel HUD: it's you vs them, not squad vs squad
+        if(_bs) _bs.textContent=NET.mode==='duel'?'YOU':'YOUR TEAM';
+        if(_rs) _rs.textContent=NET.mode==='duel'?'OPPONENT':'ENEMY';
         G.mp=true; try{ tryLandscapeLock(); }catch(e){} startGame();
         NET.roster.forEach(function(p){ if(p.id!==NET.id&&!NET.remotes[p.id]) spawnNetBot(p); }); }
       function mpLeaveRoom(){ netLeave(); mpCardState('FIND A ROOM'); }
+      function mpPickMode(mode){ // switching mode = different room key on the relay — rejoin into it
+        if(mode!=='duel'&&mode!=='tdm') return; NET.prefMode=mode; try{ localStorage.setItem('lm_mpMode',mode); }catch(e){}
+        if(NET.open&&NET.inRoom){ netLeave(); mpCardState('CONNECTING…'); setTimeout(netJoin,250); }
+        else mpRoomRender(); }
+      function mpPickTeam(t){ if(t!==0&&t!==1) return; NET.prefTeam=t; try{ localStorage.setItem('lm_mpTeam',String(t)); }catch(e){}
+        if(NET.open&&NET.id!=null&&NET.inRoom) NET.send({t:'team',team:t}); else mpRoomRender(); }
 
       function startGame(){ if(G.state==='playing'||loading) return; for(var bi=0;bi<BOOT_STEPS.length;bi++) BOOT_STEPS[bi][1](); setMusic(G.prematch>0?'tense':'combat'); } // re-entry guard — double-clicking DEPLOY must not run boot steps twice
       function showKillcamBanner(on){
@@ -6832,6 +6854,10 @@
       }
       var mpd=el('mpDeploy'); if(mpd) mpd.addEventListener('click', function(){ audio(); mpDeploy(); });
       var mpl=el('mpLeave'); if(mpl) mpl.addEventListener('click', function(){ audio(); mpLeaveRoom(); });
+      var mmt=el('mpModeTdm'); if(mmt) mmt.addEventListener('click', function(){ audio(); mpPickMode('tdm'); });
+      var mmd=el('mpModeDuel'); if(mmd) mmd.addEventListener('click', function(){ audio(); mpPickMode('duel'); });
+      var mbb=el('mpTeamBlue'); if(mbb) mbb.addEventListener('click', function(){ audio(); mpPickTeam(0); });
+      var mrr=el('mpTeamRed'); if(mrr) mrr.addEventListener('click', function(){ audio(); mpPickTeam(1); });
       /* ENTER deploys from anywhere in the lobby (not while typing, mid-match, or under a modal) */
       window.addEventListener('keydown', function(e){
         if(e.code!=='Enter'||e.repeat) return;

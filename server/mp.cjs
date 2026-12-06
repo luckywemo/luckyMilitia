@@ -9,12 +9,15 @@ module.exports = function attachMP(server) {
   const rooms = new Map(); // key -> { key, map, phase, players: Map<id, player> }
   let seq = 1;
   const MAXP = 10;
+  const MODE_CAP = { tdm: MAXP, duel: 2 };   // duel is a 1v1 room — a third player gets their own
+  const SIDE_CAP = { tdm: 6, duel: 1 };      // team-pick honor limit per side
 
-  function pickRoom(map) {
-    const base = 'tdm.' + map;
+  function pickRoom(map, mode) {
+    const base = (mode || 'tdm') + '.' + map;
+    const cap = MODE_CAP[mode] || MAXP;
     let key = base, n = 0, r;
-    while ((r = rooms.get(key)) && r.players.size >= MAXP) key = base + '.' + (++n);
-    if (!r) { r = { key, map, phase: 'lobby', players: new Map() }; rooms.set(key, r); }
+    while ((r = rooms.get(key)) && r.players.size >= cap) key = base + '.' + (++n);
+    if (!r) { r = { key, map, mode: mode || 'tdm', phase: 'lobby', players: new Map() }; rooms.set(key, r); }
     return r;
   }
   function send(ws, o) { try { if (ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) {} }
@@ -44,21 +47,26 @@ module.exports = function attachMP(server) {
       if (!m || typeof m !== 'object') return; // 'null'/42/'"x"' parse fine — m.t below would throw and kill the process
       if (!me) {
         if (m.t !== 'join') return;
-        room = pickRoom(String(m.map || 'yard').slice(0, 24));
+        const mode = m.mode === 'duel' ? 'duel' : 'tdm';
+        room = pickRoom(String(m.map || 'yard').slice(0, 24), mode);
+        const sideCap = SIDE_CAP[room.mode] || MAXP;
         let t0 = 0; room.players.forEach(p => { if (p.team === 0) t0++; });
         const t1 = room.players.size - t0;
+        const want = (m.team === 0 || m.team === 1) ? m.team : -1;
+        // honor the player's team pick when there's room on that side, else auto-balance
+        let team = want === 0 && t0 < sideCap ? 0 : want === 1 && t1 < sideCap ? 1 : (t0 <= t1 ? 0 : 1);
         me = {
           id: seq++, ws,
           // names render inside innerHTML killfeed/feed strings on every client — strip markup chars at the door
           name: String(m.name || 'Operator').replace(/[<>&"'`]/g, '').slice(0, 24) || 'Operator',
           char: String(m.char || 'op').slice(0, 24),
           weap: String(m.weap || 'm4').slice(0, 16),
-          team: t0 <= t1 ? 0 : 1,
+          team,
           last: null,
           ready: false,
         };
         room.players.set(me.id, me);
-        send(ws, { t: 'welcome', v: 2, id: me.id, team: me.team, map: room.map, phase: room.phase, players: [...room.players.values()].map(pub) });
+        send(ws, { t: 'welcome', v: 2, id: me.id, team: me.team, map: room.map, mode: room.mode, phase: room.phase, players: [...room.players.values()].map(pub) });
         bcast(room, { t: '+p', p: pub(me) }, ws);
         console.log('mp: ' + me.name + ' joined ' + room.key + ' (' + room.players.size + ' players)');
         return;
@@ -68,6 +76,13 @@ module.exports = function attachMP(server) {
         bcast(room, { t: 'ready', id: me.id, on: me.ready });
         if (room.phase === 'live' && me.ready) send(ws, { t: 'start', d: 800 }); // match already going — drop straight in
         else maybeStart(room);
+      } else if (m.t === 'team') {
+        // lobby-phase team switching — honor it if the target side has a free slot
+        const want = +m.team;
+        if (room.phase !== 'live' && (want === 0 || want === 1)) {
+          let c = 0; room.players.forEach(p => { if (p.id !== me.id && p.team === want) c++; });
+          if (c < (SIDE_CAP[room.mode] || MAXP)) { me.team = want; bcast(room, { t: 'team', id: me.id, team: want }); }
+        }
       } else if (m.t === 'end') {
         // a match just ended on this client — when everyone reports done, the room lobbies again
         me.ended = true;

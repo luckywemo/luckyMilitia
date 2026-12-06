@@ -495,6 +495,13 @@
       .menuPanel{display:none;min-height:0;flex:1;overflow-y:auto;}
       .menuPanel.on{display:block;}
       #panel-play.on{display:flex;flex-direction:column;}
+      .mpPickRow{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 8px;}
+      .mpPick{padding:8px 6px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#dfeaf4;font:800 12px/1.2 Arial;letter-spacing:.08em;cursor:pointer;transition:border-color .15s,background .15s;}
+      .mpPick small{display:block;font-size:9px;font-weight:800;letter-spacing:.14em;color:var(--dim);margin-top:3px;}
+      .mpPick:hover{background:rgba(255,255,255,.11);}
+      .mpPick.on{border-color:#ff8f12;background:rgba(255,143,18,.14);color:#fff;}
+      .mpPick.blue.on{border-color:#5db9ff;background:rgba(93,185,255,.14);}
+      .mpPick.red.on{border-color:#ff6a5a;background:rgba(255,106,90,.14);}
       .rosterGrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
       .rosterTeam{border:1px solid rgba(255,255,255,.14);border-radius:7px;padding:8px 10px;background:rgba(255,255,255,.04);}
       .rosterTeam .rtHead{font-size:10px;letter-spacing:.2em;font-weight:900;margin-bottom:6px;}
