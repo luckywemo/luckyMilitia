@@ -5,7 +5,7 @@
 const { WebSocketServer } = require('ws');
 
 module.exports = function attachMP(server) {
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
   const rooms = new Map(); // key -> { key, map, phase, players: Map<id, player> }
   let seq = 1;
   const MAXP = 10;
@@ -39,7 +39,9 @@ module.exports = function attachMP(server) {
   wss.on('connection', ws => {
     let me = null, room = null;
     ws.on('message', raw => {
+      try {
       let m; try { m = JSON.parse(raw); } catch (e) { return; }
+      if (!m || typeof m !== 'object') return; // 'null'/42/'"x"' parse fine — m.t below would throw and kill the process
       if (!me) {
         if (m.t !== 'join') return;
         room = pickRoom(String(m.map || 'yard').slice(0, 24));
@@ -56,7 +58,7 @@ module.exports = function attachMP(server) {
           ready: false,
         };
         room.players.set(me.id, me);
-        send(ws, { t: 'welcome', v: 2, id: me.id, team: me.team, map: room.map, players: [...room.players.values()].map(pub) });
+        send(ws, { t: 'welcome', v: 2, id: me.id, team: me.team, map: room.map, phase: room.phase, players: [...room.players.values()].map(pub) });
         bcast(room, { t: '+p', p: pub(me) }, ws);
         console.log('mp: ' + me.name + ' joined ' + room.key + ' (' + room.players.size + ' players)');
         return;
@@ -66,12 +68,18 @@ module.exports = function attachMP(server) {
         bcast(room, { t: 'ready', id: me.id, on: me.ready });
         if (room.phase === 'live' && me.ready) send(ws, { t: 'start', d: 800 }); // match already going — drop straight in
         else maybeStart(room);
+      } else if (m.t === 'end') {
+        // a match just ended on this client — when everyone reports done, the room lobbies again
+        me.ended = true;
+        let all = room.players.size > 0;
+        room.players.forEach(p => { if (!p.ended) all = false; });
+        if (all) { room.phase = 'lobby'; room.players.forEach(p => { p.ended = false; p.ready = false; }); }
       } else if (m.t === 's' && Array.isArray(m.p) && m.p.length >= 3) {
-        me.last = { p: m.p.slice(0, 3).map(Number), yaw: +m.yaw || 0, pitch: +m.pitch || 0, hp: +m.hp || 0 };
+        me.last = { p: m.p.slice(0, 3).map(v => Number.isFinite(+v) ? +v : 0), yaw: +m.yaw || 0, pitch: +m.pitch || 0, hp: +m.hp || 0 }; // NaN → null on the wire, corrupts every snap
       } else if (m.t === 'shoot' && Array.isArray(m.p)) {
         // muzzle pos + aim dir — everyone else renders the tracer + positional shot sound
-        bcast(room, { t: 'shoot', id: me.id, p: m.p.slice(0, 3).map(Number),
-          d: Array.isArray(m.d) ? m.d.slice(0, 3).map(Number) : [0, 0, -1],
+        bcast(room, { t: 'shoot', id: me.id, p: m.p.slice(0, 3).map(v => Number.isFinite(+v) ? +v : 0),
+          d: Array.isArray(m.d) ? m.d.slice(0, 3).map(v => Number.isFinite(+v) ? +v : 0) : [0, 0, -1],
           w: String(m.w || 'm4').slice(0, 16) }, ws);
       } else if (m.t === 'hit') {
         // hit claims go to the victim only — their client owns its own HP
@@ -84,6 +92,7 @@ module.exports = function attachMP(server) {
         console.log('mp: ' + me.name + ' died (by ' + (m.by || 0) + ') in ' + room.key);
         bcast(room, { t: 'dead', id: me.id, by: +m.by || 0, head: !!m.head }, ws);
       }
+      } catch (e) { /* one bad frame must never kill the process */ }
     });
     ws.on('close', () => {
       if (room && me) {

@@ -100,7 +100,7 @@
 
   // ---- fetch patch: page-level interception for every matching asset ----
   var live = {}; // path -> Promise<Blob|null> for in-flight downloads (dedup)
-  function mkResp(b, path) { return new Response(b, { status: 200, headers: { 'content-type': typeOf(path) } }); }
+  function mkResp(b, path) { return new Response(b, { status: 200, headers: { 'content-type': typeOf(path), 'content-length': String(b.size) } }); }
   var realFetch = window.fetch;
   if (realFetch) {
     window.fetch = function (input, init) {
@@ -132,10 +132,21 @@
   }
 
   // ---- blob-URL resolver for media elements (Audio() bypasses window.fetch) ----
+  // touch devices get the plain path: blob: media URLs are flaky on iOS Safari and
+  // the created URLs are never revoked — audio still plays direct from network
+  var IS_TOUCH = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   window.__IDB = {
     url: function (src) {
       var path = pathOf(src);
       if (!MATCH.test(path)) return Promise.resolve(src);
+      if (IS_TOUCH) {
+        try {
+          realFetch(src).then(function (res) {
+            if (res && res.ok) res.blob().then(function (bl) { put(path, bl); }).catch(function () {});
+          }).catch(function () {});
+        } catch (e) {}
+        return Promise.resolve(src);
+      }
       return get(path).then(function (b) {
         if (b) return URL.createObjectURL(b);
         // not cached — kick off a background fetch+store for next time, return original now

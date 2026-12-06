@@ -54,7 +54,12 @@ function send(res, code, body, headers) {
   res.end(data);
 }
 function readBody(req) {
-  return new Promise(res => { let d = ''; req.on('data', c => d += c); req.on('end', () => { try { res(JSON.parse(d || '{}')); } catch (e) { res({}); } }); });
+  return new Promise(res => {
+    let d = '', n = 0;
+    req.on('data', c => { n += c.length; if (n > 512 * 1024) { req.destroy(); res({}); } else d += c; }); // cap bodies — unbounded reads are a memory/store DoS
+    req.on('end', () => { try { res(JSON.parse(d || '{}')); } catch (e) { res({}); } });
+    req.on('error', () => res({}));
+  });
 }
 const b64u = b => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const pkceStore = new Map(); // state -> { verifier, t } (in-memory is fine for the scaffold)
@@ -67,11 +72,13 @@ route('GET', '/api/health', (req, res) => send(res, 200, { ok: true, uptime: pro
 route('GET', '/api/config', (req, res) => send(res, 200, { xOAuth: !!(X_CLIENT_ID && X_CLIENT_SECRET) }));
 
 route('POST', '/api/auth/session', async (req, res) => {
-  const b = await readBody(req), id = String(b.id || '').slice(0, 80);
+  const b = await readBody(req), id = String(b.id || '').slice(0, 80), prev = String(b.prev || '').slice(0, 80);
   if (!id) return send(res, 400, { error: 'id required' });
+  if (!/^[\w:.-]+$/.test(id) || /__proto__|constructor|prototype/i.test(id)) return send(res, 400, { error: 'bad id' });
+  if (id.startsWith('x:') || prev.startsWith('x:')) return send(res, 403, { error: 'x accounts are issued by OAuth only' }); // self-minted x: tokens = account takeover
   let migrated = false;
-  if (b.prev && b.prev !== id) migrated = await db.migratePlayer(b.prev, id); // guest -> X link carries progress over
-  send(res, 200, { token: await db.issueToken(id, b.name || id), id, migrated });
+  if (prev && prev !== id && /^[\w:.-]+$/.test(prev)) migrated = await db.migratePlayer(prev, id); // guest -> X link carries progress over
+  send(res, 200, { token: await db.issueToken(id, String(b.name || id).slice(0, 80)), id, migrated });
 });
 
 route('GET', '/api/progress', async (req, res) => {
@@ -109,6 +116,7 @@ route('GET', '/api/auth/x/start', (req, res) => {
   const verifier = b64u(crypto.randomBytes(32));
   const state = b64u(crypto.randomBytes(16));
   const challenge = b64u(crypto.createHash('sha256').update(verifier).digest());
+  pkceStore.forEach((v, k) => { if (Date.now() - v.t > 10 * 60 * 1000) pkceStore.delete(k); }); // abandoned flows leak forever otherwise
   pkceStore.set(state, { verifier, t: Date.now() });
   const url = 'https://twitter.com/i/oauth2/authorize?' + new URLSearchParams({
     response_type: 'code', client_id: X_CLIENT_ID, redirect_uri: X_CALLBACK,
@@ -120,7 +128,7 @@ route('GET', '/api/auth/x/start', (req, res) => {
 route('GET', '/api/auth/x/callback', async (req, res, u) => {
   const code = u.searchParams.get('code'), state = u.searchParams.get('state');
   const st = pkceStore.get(state); pkceStore.delete(state);
-  if (!code || !st) return send(res, 400, { error: 'bad oauth state' });
+  if (!code || !st || Date.now() - st.t > 10 * 60 * 1000) return send(res, 400, { error: 'bad oauth state' });
   try {
     const tr = await fetch('https://api.twitter.com/2/oauth2/token', {
       method: 'POST',
@@ -142,11 +150,14 @@ route('GET', '/api/auth/x/callback', async (req, res, u) => {
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') return send(res, 204, '', { 'access-control-allow-methods': 'GET,POST,PUT,OPTIONS', 'access-control-allow-headers': 'content-type,authorization' });
-  for (const r of routes) if (r.m === req.method) { const m = u.pathname.match(r.re); if (m) return r.fn(req, res, u, ...m.slice(1)); }
+  for (const r of routes) if (r.m === req.method) { const m = u.pathname.match(r.re); if (m) return r.fn(req, res, u, ...m.slice(1)).catch(() => send(res, 500, { error: 'internal' })); }
   if (u.pathname.startsWith('/api/')) return send(res, 404, { error: 'unknown endpoint' });
-  let p = path.normalize(decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname));
+  let p;
+  try { p = path.normalize(decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname)); }
+  catch (e) { return send(res, 400, 'bad request'); } // malformed % escapes throw URIError — must not take the process down
   const file = path.join(ROOT, p);
-  if (!file.startsWith(ROOT) || file.startsWith(DATA_DIR) || path.basename(file) === '.env') return send(res, 403, 'forbidden');
+  const rel = path.relative(ROOT, file);
+  if (rel.startsWith('..') || path.isAbsolute(rel) || file.startsWith(DATA_DIR) || path.basename(file) === '.env') return send(res, 403, 'forbidden');
   fs.stat(file, (se, st) => {
     if (se || !st.isFile()) return send(res, 404, 'not found');
     const etag = 'W/"' + st.size.toString(16) + '-' + (+st.mtimeMs).toString(16) + '"';

@@ -26,7 +26,11 @@ function fileStore(DATA_DIR) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const file = n => path.join(DATA_DIR, n + '.json');
   const read = n => { try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch (e) { return {}; } };
-  const write = (n, obj) => fs.writeFileSync(file(n), JSON.stringify(obj, null, 1));
+  const write = (n, obj) => { // tmp+rename — a crash mid-write must not truncate the store and wipe every save
+    const tmp = file(n) + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(obj, null, 1));
+    fs.renameSync(tmp, file(n));
+  };
 
   return {
     async getPlayer(id) { return read('players')[id]; },

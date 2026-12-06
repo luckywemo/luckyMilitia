@@ -2512,6 +2512,7 @@
         var bodyMat=botBodyMat.clone(); bodyMat.color.set(BOT_TINTS[(Math.random()*BOT_TINTS.length)|0]); // per-bot camo tint — squads read as individuals
         var vestMat=botVestMat.clone(); vestMat.color.offsetHSL((Math.random()-0.5)*0.05,0,(Math.random()-0.5)*0.16);
         var headMat=botHeadMat.clone(); headMat.color.offsetHSL((Math.random()-0.5)*0.03,(Math.random()-0.5)*0.12,(Math.random()-0.5)*0.12); // skin tone variety
+        var ownMats=[bodyMat,vestMat,headMat]; // per-bot clones — disposable when the bot is removed (shared mats like botDarkMat are not)
         function B(w,h,d){ return new THREE.BoxGeometry(w,h,d); }
         function CAP(r,len){ return new THREE.CapsuleGeometry(r,len,4,12); }
         function add(geo,mat,parent,x,y,z){ var m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.castShadow=true; (parent||g).add(m); return m; }
@@ -2548,7 +2549,7 @@
         armL.rotation.set(-0.95,0,0.35); armL.userData.elbow.rotation.x=-0.55;
         armR.rotation.set(-0.80,0,-0.50); armR.userData.elbow.rotation.x=-0.95;
         // Team colour band — flat red box on each upper arm (standard team marker, no glow)
-        [armL,armR].forEach(function(a){ add(B(0.16,0.09,0.16), new THREE.MeshStandardMaterial({color:0xb03024, roughness:0.7}), a, 0,-0.14,0); });
+        [armL,armR].forEach(function(a){ var bm=new THREE.MeshStandardMaterial({color:0xb03024, roughness:0.7}); ownMats.push(bm); add(B(0.16,0.09,0.16), bm, a, 0,-0.14,0); });
         // Head group at 1.68 m: standard sphere head + helmet half-sphere + flat visor box
         var headG=new THREE.Group(); headG.position.set(0,1.70,0); g.add(headG);
         var head=add(new THREE.SphereGeometry(0.155,18,14), headMat, headG, 0,0,0);
@@ -2567,7 +2568,7 @@
         barBg.position.set(0,2.06,0); g.add(barBg);
         var barFg=new THREE.Mesh(new THREE.PlaneGeometry(0.84,0.07), new THREE.MeshBasicMaterial({color:0xe0523a, depthWrite:false}));
         barFg.position.set(0,2.06,0.01); g.add(barFg);
-        g.userData={legL:legL,legR:legR,torso:torso,head:head,barBg:barBg,barFg:barFg,gun:rifle,armL:armL,armR:armR,headG:headG,shinL:legL.userData.shin,shinR:legR.userData.shin,bodyMat:bodyMat};
+        g.userData={legL:legL,legR:legR,torso:torso,head:head,barBg:barBg,barFg:barFg,gun:rifle,armL:armL,armR:armR,headG:headG,shinL:legL.userData.shin,shinR:legR.userData.shin,bodyMat:bodyMat,ownMats:ownMats};
         return g;
       }
       /* ===== Rigged soldier model: CC0 "Character Soldier" by Quaternius (assets/models/soldier.glb).
@@ -2857,6 +2858,7 @@
           add(new THREE.TorusGeometry(0.148,0.008,6,24), M.rubber, 0,1.74,0.02, PI/2,0,0); }
         if(kind==='pack'){ add(new THREE.BoxGeometry(0.25,0.32,0.13), M.olive, 0,1.22,-0.21).castShadow=true;
           add(new THREE.CylinderGeometry(0.005,0.005,0.5,5), M.rubber, 0.09,1.55,-0.23); }
+        var _geos=[]; grp.traverse(function(o){ if(o.geometry) _geos.push(o.geometry); }); grp.userData.geos=_geos; // per-bot gear geos — removeBotMesh disposes them (shared GLB geo must never be disposed)
         return grp;
       }
       function makeOpBot(){
@@ -2893,7 +2895,13 @@
         if(u.flashMats) u.flashMats.forEach(function(m){ m.dispose(); });      // per-bot material clones — dead bots were leaking GPU memory every death
         if(u.mark){ if(u.mark.geometry) u.mark.geometry.dispose(); if(u.mark.material) u.mark.material.dispose(); }
         if(u.barBg){ u.barBg.geometry.dispose(); u.barBg.material.dispose(); }
-        if(u.barFg){ u.barFg.geometry.dispose(); u.barFg.material.dispose(); } }
+        if(u.barFg){ u.barFg.geometry.dispose(); u.barFg.material.dispose(); }
+        if(u.ownMats) u.ownMats.forEach(function(m){ m.dispose(); });
+        if(u.op||u.model){ // GLB rigs share geometry across clones — only per-bot gear attachments are safe to dispose
+          b.mesh.traverse(function(o){ if(o.userData&&o.userData.geos){ o.userData.geos.forEach(function(g){ g.dispose(); }); o.userData.geos=null; } });
+        } else { // primitive rig — every geometry is unique to this bot
+          b.mesh.traverse(function(o){ if(o.geometry) o.geometry.dispose(); });
+        } }
       /* ---- TPS player rig — a real operator model that only exists in third person.
          Driven through the same opPose IK the bots use, aimed at the camera's point ---- */
       var tpsBot=null, _tF=new THREE.Vector3(), _tR=new THREE.Vector3(), _tA=new THREE.Vector3(), _tB=new THREE.Vector3(), _tP=new THREE.Vector3();
@@ -3031,12 +3039,12 @@
             feedMsg('<i style="color:#ffb06a">▸ '+dl[(Math.random()*dl.length)|0]+'</i>'); sRadio('warn'); } }
         if(G.mode==='ctf') ctfDropCarrier(v);
         if(G.mode==='royale'){ updateObjHUD(); if(aliveBots()===0){ endGame(!G.spect); } else if(G.spect&&aliveBots()===1){ endGame(false); } else feedMsg('<b>'+aliveBots()+'</b> fighters left'); return; }
-        if(G.mode==='infected'){ if(v.team===0){ feedMsg('<em>'+(v.name||'Fighter')+'</em> was <b>infected</b> — the horde grows'); updateObjHUD(); } setTimeout(function(){ if(G.state==='playing') spawnBot(Math.max(1,G.wave),1); },1800); return; }
+        if(G.mode==='infected'){ if(v.team===0){ feedMsg('<em>'+(v.name||'Fighter')+'</em> was <b>infected</b> — the horde grows'); updateObjHUD(); } var _midI=G.matchId; setTimeout(function(){ if(G.state==='playing'&&G.matchId===_midI) spawnBot(Math.max(1,G.wave),1); },1800); return; }
         if(G.mode==='ops'){ updateObjHUD(); return; } // mission stages own their spawns
         if(G.mode==='kc') dropTag(v.pos.x,v.pos.z,v.team===0);
         else if(G.mode==='tdm'){ if(k.team===0) G.teamKills++; else G.enemyKills++; if(G.teamKills>=40){ endGame(true); return; } if(G.enemyKills>=40){ endGame(false); return; } }
         else if(G.mode==='ffa'){ k.kills=(k.kills||0)+1; G.enemyKills=Math.max(G.enemyKills,k.kills); updateObjHUD(); if(G.enemyKills>=30){ endGame(false); return; } }
-        var tm=v.team; setTimeout(function(){ if(G.state==='playing') spawnBot(Math.max(1,G.wave), teamMode()?tm:undefined); }, 2500);
+        var tm=v.team, _midK=G.matchId; setTimeout(function(){ if(G.state==='playing'&&G.matchId===_midK) spawnBot(Math.max(1,G.wave), teamMode()?tm:undefined); }, 2500);
       }
       var _thB=-1,_thR=-1;
       function updTeamHUD(){
@@ -3781,22 +3789,22 @@
           var GGORDER=['m4','smg','revolver','shotgun','sniper'];
           var nextW=GGORDER[G.kills%GGORDER.length];
           centerMessage('GUN UP — '+WEAPONS[nextW].name, 900);
-          setTimeout(function(){ if(G.state==='playing') spawnBot(Math.max(1,G.wave)); }, 1500);
+          var _midGG=G.matchId; setTimeout(function(){ if(G.state==='playing'&&G.matchId===_midGG) spawnBot(Math.max(1,G.wave)); }, 1500);
           switchWeapon(nextW, true);
           updateObjHUD();
           return;
         }
-        if(G.mode==='duel'){ updateObjHUD(); if(G.kills>=10){ endGame(true); return; } setTimeout(function(){ if(G.state==='playing') spawnBot(Math.max(1,G.wave)); },900); return; }
+        if(G.mode==='duel'){ updateObjHUD(); if(G.kills>=10){ endGame(true); return; } var _midD=G.matchId; setTimeout(function(){ if(G.state==='playing'&&G.matchId===_midD) spawnBot(Math.max(1,G.wave)); },900); return; }
         if(G.mode==='royale'){ if(G.gulag==='fight'){ gulagPlayerWin(b); return; } G.cash+=400; updateArmorHUD(); if(aliveBots()===0){ endGame(true); return; } feedMsg('<b>'+aliveBots()+'</b> fighters left · <b>+$400</b>'); updateObjHUD(); return; }
         if(G.mode==='tdm' && G.teamKills>=40){ endGame(true); return; }
         if(G.mode==='ffa' && G.kills>=30){ endGame(true); return; }
         if(G.mode==='kc') dropTag(b.pos.x,b.pos.z,false);
-        if(G.mode==='ctf'){ updateObjHUD(); setTimeout(function(){ if(G.state==='playing') spawnBot(Math.max(1,G.wave),b.team); },1800); return; }
-        if(G.mode==='infected'){ setTimeout(function(){ if(G.state==='playing') spawnBot(Math.max(1,G.wave),1); },1800); updateObjHUD(); return; }
+        if(G.mode==='ctf'){ updateObjHUD(); var _midC=G.matchId; setTimeout(function(){ if(G.state==='playing'&&G.matchId===_midC) spawnBot(Math.max(1,G.wave),b.team); },1800); return; }
+        if(G.mode==='infected'){ var _midN=G.matchId; setTimeout(function(){ if(G.state==='playing'&&G.matchId===_midN) spawnBot(Math.max(1,G.wave),1); },1800); updateObjHUD(); return; }
         if(G.mode==='ops'){ updateObjHUD(); return; } // mission stages own their spawns
         if(G.mode==='waves') checkWave();
         else { // TDM / Domination / Hardpoint: keep pressure with a respawn
-          setTimeout(function(){ if(G.state==='playing') spawnBot(Math.max(1,G.wave)); }, 1800);
+          var _midT=G.matchId; setTimeout(function(){ if(G.state==='playing'&&G.matchId===_midT) spawnBot(Math.max(1,G.wave)); }, 1800);
         }
       }
       function updateLoadoutBar(){
@@ -5415,6 +5423,7 @@
 
       /* ================= Game flow ================= */
       function resetGame(){
+        G.matchId=(G.matchId||0)+1; spawnQ.length=0; // epoch bump — stale respawn timers queued by the previous match die with it
         for(var i=0;i<bots.length;i++) removeBotMesh(bots[i]); clearTags(); clearCTF(); clearPractice(); clearMissionProps();
         bots.length=0;
         for(var _rid in NET.remotes){ var _rb=NET.remotes[_rid]; delete NET.remotes[_rid]; if(_rb&&_rb._pinfo) spawnNetBot(_rb._pinfo); } // remote humans survive a mid-match restart — respawn their rigs fresh
@@ -5493,7 +5502,7 @@
       function netJoin(){
         if(NET.ws){ // already connected — detach the dead socket's handlers so its async onclose can't stomp the fresh session
           try{ NET.ws.onclose=null; NET.ws.onmessage=null; NET.ws.onopen=null; NET.ws.close(); }catch(e){}
-          NET.ws=null; NET.open=false; for(var id0 in NET.remotes) netDrop(+id0); }
+          NET.ws=null; NET.open=false; G.mp=false; for(var id0 in NET.remotes) netDrop(+id0); } // rejoining mid-match: drop remotes AND the mp flag
         NET.wantMp=true; NET.roster=[]; NET.inRoom=false; try{ audio(); }catch(e){}
         mpCardState('CONNECTING…'); try{ centerMessage('CONNECTING…',1400); }catch(e){}
         var _opened=false, _seq=++NET.joinSeq;
@@ -5516,10 +5525,11 @@
         } else openSock();
       }
       function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; NET.ready=false; NET.joinSeq++; var r=el('mpRoom'); if(r) r.style.display='none';
-        if(NET.ws){ try{ NET.ws.close(); }catch(e){} } for(var id in NET.remotes) netDrop(+id); }
+        if(NET.ws){ try{ NET.ws.onclose=null; NET.ws.onmessage=null; NET.ws.onopen=null; NET.ws.close(); }catch(e){} NET.ws=null; }
+        for(var id in NET.remotes) netDrop(+id); }
       function netMsg(m){
         NET.log=(NET.log||[]); NET.log.push(m.t); if(NET.log.length>30) NET.log.shift();
-        if(m.t==='welcome'){ NET.id=m.id; NET.team=m.team; NET.remotes={}; NET.ready=false; NET.serverV=+m.v||0; mpCardState('FIND A ROOM');
+        if(m.t==='welcome'){ for(var _w in NET.remotes) netDrop(+_w); NET.id=m.id; NET.team=m.team; NET.ready=false; NET.serverV=+m.v||0; mpCardState('FIND A ROOM');
           pickMode='tdm'; pickDiff='regular'; pickMap=m.map||pickMap; NET.roomMap=m.map||'yard';
           NET.roster=(m.players||[]).slice(); mpRoomShow(); return; }
         if(NET.inRoom){ // waiting lobby — roster msgs update the list, everything else waits for deploy
@@ -5528,7 +5538,7 @@
           else if(m.t==='ready'){ for(var ri=0;ri<NET.roster.length;ri++) if(NET.roster[ri].id===m.id){ NET.roster[ri].ready=m.on; break; } mpRoomRender(); }
           else if(m.t==='start'){ var ss=el('mpRoomSub'); if(ss) ss.textContent='ALL READY — DEPLOYING…';
             var dd2=el('mpDeploy'); if(dd2) dd2.textContent='DEPLOYING…';
-            setTimeout(mpStartNow, Math.max(0,Math.min(8000,+m.d||1200))); }
+            var _sq=NET.joinSeq; setTimeout(function(){ if(_sq===NET.joinSeq) mpStartNow(); }, Math.max(0,Math.min(8000,+m.d||1200))); } // a stale timer must not deploy a different room
           return; }
         if(m.t==='+p'&&m.p&&m.p.id!==NET.id){ if(!NET.roster.some(function(r){return r.id===m.p.id})) NET.roster.push(m.p);
           if(!NET.remotes[m.p.id]) spawnNetBot(m.p); }
@@ -5539,11 +5549,15 @@
           tracer(fo, fo.clone().add(dd.multiplyScalar(45)), 0xffd9a0);
           sShot(fo.x,fo.z,fo.y,m.w); }
         else if(m.t==='hit'){ // a remote human shot me — my client owns my HP
-          if(G.countdown>0||G.prematch>0||G.over) return; // no damage while the clock is still rolling in
+          if(!G.mp||G.state!=='playing'||G.countdown>0||G.prematch>0||G.over) return; // no damage outside a live MP match
           G.lastAttackerName=m.byName||'Hostile'; G._netKiller=m.by; G._netHead=!!m.head; G._netHurtT=performance.now();
           var sb2=NET.remotes[m.by]; var fp=(m.pos&&m.pos.length===3)?{x:m.pos[0],y:m.pos[1],z:m.pos[2]}:(sb2?{x:sb2.pos.x,y:sb2.pos.y,z:sb2.pos.z}:null);
           damagePlayer(+m.dmg||20, fp); }
         else if(m.t==='dead'){ var vb=NET.remotes[m.id], kb=NET.remotes[m.by]; NET.deadSeen=(NET.deadSeen||0)+1;
+          if(m.id===NET.id){ // the relay echoes our own death too — count it for the other team so every client's score matches
+            if(NET.team===0){ G.enemyKills++; var _tr4=document.getElementById('teamRedNum'); if(_tr4) _tr4.textContent=G.enemyKills; if(G.enemyKills>=40) endGame(false); }
+            else { G.teamKills++; var _tb5=document.getElementById('teamBlueNum'); if(_tb5) _tb5.textContent=G.teamKills; if(G.teamKills>=40) endGame(true); }
+            return; }
           var vname=vb?vb.name:'fighter', kname=(m.by===NET.id)?'You':(kb?kb.name:'Hostile');
           NET.lastFeed=kname+' ▸ AR ▸ '+vname+(m.head?' · HEADSHOT':'');
           killfeed(kname+' <b>▸ AR ▸</b> <em>'+vname+'</em>'+(m.head?' · HEADSHOT':''));
@@ -5554,7 +5568,7 @@
             feedMsg((m.head?'<b>HEADSHOT</b> +150':'Elimination <b>+100</b>')+' &nbsp;·&nbsp; '+G.kills+' total');
             if(vb&&vb.team===1){ G.teamKills++; var tb=document.getElementById('teamBlueNum'); if(tb) tb.textContent=G.teamKills; if(G.teamKills>=40) endGame(true); } }
           else if(vb&&vb.team===0){ G.enemyKills++; var tr3=document.getElementById('teamRedNum'); if(tr3) tr3.textContent=G.enemyKills; if(G.enemyKills>=40) endGame(false); } }
-        else if(m.t==='snap'&&m.s){ for(var id in m.s){ var b=NET.remotes[id]; if(!b) continue; var s=m.s[id];
+        else if(m.t==='snap'&&m.s){ for(var id in m.s){ var b=NET.remotes[id]; if(!b) continue; var s=m.s[id]; if(!s||!s.p) continue;
           b.npT.set(+s.p[0]||0,+s.p[1]||0,+s.p[2]||0); b.npYaw=+s.yaw||0; b.npPitch=+s.pitch||0; if(typeof s.hp==='number') b.hp=s.hp;
           if(b.dead&&s.hp>0) netRevive(b); } }
       }
@@ -5562,16 +5576,21 @@
         b.dead=false; b.fallT=0; b.pos.copy(b.npT); NET.revived=(NET.revived||0)+1;
         var u=b.mesh.userData; u.died=false; u.flashOn=false; u.barBg.visible=u.barFg.visible=true;
         b.mesh.rotation.x=0; b.mesh.position.copy(b.pos); b.mesh.visible=true;
+        if(u.op){ // undo opDeath's world-detached gun + crumpled body pose
+          if(u.gunHolder&&u.gunHolder.parent!==b.mesh){ if(u.gunHolder.parent) u.gunHolder.parent.remove(u.gunHolder); b.mesh.add(u.gunHolder); }
+          u.drop=null; if(u.body){ u.body.quaternion.identity(); u.body.position.y=0; } }
         if(u.model){ if(u.acts.death) u.acts.death.stop(); setBotAct(u,'legs','legsIdle'); setBotAct(u,'arms','armsIdle'); } }
       function spawnNetBot(p){
         var mesh=null, ch=p.char||'op';
+        try{
         if(PL_LIGHT){ // touch: one shared rig for every remote — distinct per-char GLBs OOM iOS at deploy
           mesh=OPB.ready()?makeOpBot():makeBotMesh(); }
         if(!mesh&&ch!=='op'){ var r2=tpsRigFor(ch); if(r2) mesh=makeModelBot(r2); }
         if(!mesh){ var sr=pickSolRig(); if(sr&&sr.needGun&&!OPB.guns.rifle) sr=null;
           mesh=OPB.ready()? (sr&&Math.random()<0.75?makeModelBot(sr):makeOpBot()) : (sr?makeModelBot(sr):makeBotMesh()); }
+        }catch(e){ mesh=makeBotMesh(); } // a half-loaded gun/rig must not abort the rest of the roster
         scene.add(mesh);
-        var x=p.last?(+p.last.p[0]||0):0, z=p.last?(+p.last.p[2]||0):0;
+        var lp=(p.last&&p.last.p)||[0,0,0], x=+lp[0]||0, z=+lp[2]||0;
         var b={ np:true, id:p.id, name:p.name||'Operator', mesh:mesh,
           pos:new THREE.Vector3(x,0,z), npT:new THREE.Vector3(x,0,z), npYaw:0, npPitch:0, npSpd:0,
           hp:100, maxHp:100, speed:3.4, strafeDir:1, juke:0, crouchT:0, crouchHold:0, slideT:0,
@@ -5615,10 +5634,10 @@
         NET.ready=false; NET.inRoom=false; var r=el('mpRoom'); if(r) r.style.display='none';
         pickMode='tdm'; pickDiff='regular'; pickMap=NET.roomMap||pickMap;
         G.mp=true; try{ tryLandscapeLock(); }catch(e){} startGame();
-        NET.roster.forEach(function(p){ if(p.id!==NET.id) spawnNetBot(p); }); }
+        NET.roster.forEach(function(p){ if(p.id!==NET.id&&!NET.remotes[p.id]) spawnNetBot(p); }); }
       function mpLeaveRoom(){ netLeave(); mpCardState('FIND A ROOM'); }
 
-      function startGame(){ for(var bi=0;bi<BOOT_STEPS.length;bi++) BOOT_STEPS[bi][1](); setMusic(G.prematch>0?'tense':'combat'); }
+      function startGame(){ if(G.state==='playing'||loading) return; for(var bi=0;bi<BOOT_STEPS.length;bi++) BOOT_STEPS[bi][1](); setMusic(G.prematch>0?'tense':'combat'); } // re-entry guard — double-clicking DEPLOY must not run boot steps twice
       function showKillcamBanner(on){
         var kb=document.getElementById('killcamBanner');
         if(!kb){ kb=document.createElement('div'); kb.id='killcamBanner'; kb.style.cssText='position:fixed;top:14%;left:50%;transform:translateX(-50%);z-index:60;padding:10px 26px;background:rgba(8,10,12,.78);border:1px solid #ff8f12;color:#fff;font:900 22px/1.1 Arial;letter-spacing:4px;text-align:center;pointer-events:none;display:none'; kb.innerHTML='FINAL KILLCAM<small style="display:block;font:700 11px Arial;letter-spacing:2px;color:#ff8f12;margin-top:4px">SLOW MOTION REPLAY</small>'; document.body.appendChild(kb); }
@@ -5641,6 +5660,7 @@
       }
       function endGame(won){
         G.state='over'; G.firing=false; G.paused=false; G.spect=false; spectTag(false); G.prematch=0; hidePm(); var _ptm=document.getElementById('pmTimer'); if(_ptm) _ptm.style.display='none';
+        if(G.mp) NET.send({t:'end'}); // when everyone reports done, the relay lobbies the room again
         setMusic(null); ambXStop();
         var _nw8=document.getElementById('nadeWarn'); if(_nw8) _nw8.style.display='none';
         sSting(won);
@@ -6629,9 +6649,8 @@
         // bots
         drainSpawnQ();
         for(var i=bots.length-1;i>=0;i--){
-          if(updateBot(bots[i], dt)){
-            removeBotMesh(bots[i]); bots.splice(i,1);
-          }
+          var _rm=false; try{ _rm=!!updateBot(bots[i], dt); }catch(e){ _rm=true; } // one half-built rig must not freeze every frame
+          if(_rm){ removeBotMesh(bots[i]); bots.splice(i,1); }
         }
         updateTags(dt); updTeamHUD();
         // tracers & sparks
@@ -6639,7 +6658,7 @@
           tracers[t].life-=dt;
           tracers[t].line.material.opacity=Math.max(0,tracers[t].life/0.07)*0.9;
           if(tracers[t].life<=0){ scene.remove(tracers[t].line);
-            tracers[t].line.geometry.dispose(); tracers.splice(t,1); }
+            tracers[t].line.geometry.dispose(); tracers[t].line.material.dispose(); tracers.splice(t,1); }
         }
         for(var s=sparks.length-1;s>=0;s--){
           var sp=sparks[s]; sp.life-=dt;
@@ -6668,7 +6687,7 @@
             sp.v.y-=7*dt; sp.m.position.addScaledVector(sp.v,dt);
             sp.m.scale.setScalar(Math.max(0.01,sp.life/0.32));
           }
-          if(sp.life<=0){ scene.remove(sp.m); if(sp.kind==='smoke'||sp.kind==='colsmoke') sp.m.geometry.dispose(); if(sp.kind==='fxflash') sp.m.material.dispose(); sparks.splice(s,1); }
+          if(sp.life<=0){ scene.remove(sp.m); if(sp.m.geometry) sp.m.geometry.dispose(); if(sp.m.material) sp.m.material.dispose(); sparks.splice(s,1); }
         }
         if(dustPts) dustPts.rotation.y += dt*0.01;
         if(typeof emberPts!=='undefined' && emberPts){ emberPts.rotation.y-=dt*0.02; emberPts.position.y=Math.sin(now*0.5)*0.35; }
