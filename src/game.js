@@ -575,6 +575,34 @@
       renderer.toneMappingExposure = 1.12;
       container.appendChild(renderer.domElement);
 
+      // touch-only texture cap — GLB/PNG textures decode at native size and a few
+      // 2K maps are more than an iPhone tab's whole memory budget. Downscale to
+      // <=1024px at load; desktop sees native resolution.
+      var _texCap=isTouch?1024:0;
+      function capTex(t){
+        if(!_texCap||!t||!t.image) return;
+        var im=t.image, w=im.width||im.videoWidth||0, h=im.height||im.videoHeight||0;
+        if(!w||Math.max(w,h)<=_texCap) return;
+        try{
+          var s=_texCap/Math.max(w,h), cw=Math.max(1,Math.round(w*s)), ch=Math.max(1,Math.round(h*s));
+          var c=document.createElement('canvas'); c.width=cw; c.height=ch;
+          c.getContext('2d').drawImage(im,0,0,cw,ch);
+          t.image=c; t.needsUpdate=true;
+        }catch(e){}
+      }
+      function capGltfTex(gl){
+        if(!_texCap||!gl||!gl.scene) return;
+        var seen={};
+        gl.scene.traverse(function(o){ var ml=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];
+          ml.forEach(function(mt){ for(var k in mt){ var v=mt[k]; if(v&&v.isTexture&&!seen[v.uuid]){ seen[v.uuid]=1; capTex(v); } } }); });
+      }
+      if(_texCap){
+        if(THREE.GLTFLoader){ var _glLoad=THREE.GLTFLoader.prototype.load;
+          THREE.GLTFLoader.prototype.load=function(u,onL,onP,onE){ return _glLoad.call(this,u,function(gl){ capGltfTex(gl); if(onL) onL(gl); },onP,onE); }; }
+        if(THREE.TextureLoader){ var _txLoad=THREE.TextureLoader.prototype.load;
+          THREE.TextureLoader.prototype.load=function(u,onL,onP,onE){ return _txLoad.call(this,u,function(t){ capTex(t); if(onL) onL(t); },onP,onE); }; }
+      }
+
       var scene = new THREE.Scene();
       scene.background = new THREE.Color(0x8ec9ee);
       scene.fog = new THREE.Fog(0xcfe4f2, 45, 135);
@@ -5517,11 +5545,16 @@
               mpCardState('SERVER OFFLINE'); try{ lmToast('Match server unreachable — run: node server/index.cjs'); }catch(e){}
               setTimeout(function(){ mpCardState('FIND A ROOM'); },3500); } };
         };
-        if(window.LM_WS && wsURL()===window.LM_WS){ // remote relay — free tier sleeps after ~15min idle; wake it via HTTP before the socket tries
+        if(window.LM_WS && wsURL()===window.LM_WS){ // remote relay — free tier sleeps after ~15min idle; poll health until it answers 200, THEN open the socket
           mpCardState('WAKING SERVER…');
           var wake=window.LM_WS.replace(/^wss:/,'https:').replace(/^ws:/,'http:').replace(/\/ws\/?$/,'')+'/api/health';
-          try{ fetch(wake,{mode:'no-cors',cache:'no-store'}).then(openSock,openSock); }catch(e){ openSock(); }
-          setTimeout(openSock,75000); // cold boot ceiling — try the socket anyway if health never answered
+          var _wT=0;
+          (function ping(){ if(_opened||_seq!==NET.joinSeq) return;
+            fetch(wake,{cache:'no-store'}).then(function(r){
+              if(r.ok){ openSock(); return; }
+              if(++_wT<30){ mpCardState('WAKING SERVER… '+(_wT*3)+'s'); setTimeout(ping,3000); } else openSock(); // give up ~90s — try the socket anyway
+            }).catch(function(){ if(++_wT<30){ mpCardState('WAKING SERVER… '+(_wT*3)+'s'); setTimeout(ping,3000); } else openSock(); });
+          })();
         } else openSock();
       }
       function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; NET.ready=false; NET.joinSeq++; var r=el('mpRoom'); if(r) r.style.display='none';
@@ -6103,7 +6136,9 @@
         }
         return {init:init, setWeapon:setWeapon, attach:attach};
       })();
-      LOBBY_OP.init(); window.LOBBY_OP=LOBBY_OP;
+      if(isTouch){ var _os=document.querySelectorAll('.opStage'); for(var _oi=0;_oi<_os.length;_oi++) _os[_oi].classList.add('ready'); } // touch: static stage — a second GL context + 6 lobby GLBs is memory the match needs
+      else LOBBY_OP.init();
+      window.LOBBY_OP=LOBBY_OP;
 
       /* ================= Main loop (fixed-ish step) ================= */
       var last=performance.now(), acc=0, mmT=0; var mlRef={moving:false}, sprintRef={sprint:false};
@@ -6649,7 +6684,9 @@
         // bots
         drainSpawnQ();
         for(var i=bots.length-1;i>=0;i--){
-          var _rm=false; try{ _rm=!!updateBot(bots[i], dt); }catch(e){ _rm=true; } // one half-built rig must not freeze every frame
+          var _rm=false;
+          try{ _rm=!!updateBot(bots[i], dt); }
+          catch(e){ if(!bots[i]._errT){ bots[i]._errT=1; console.warn('updateBot error', e); } } // skip this bot's frame — removing it would trigger respawn churn if the error persists
           if(_rm){ removeBotMesh(bots[i]); bots.splice(i,1); }
         }
         updateTags(dt); updTeamHUD();
