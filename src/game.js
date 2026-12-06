@@ -5476,7 +5476,7 @@
         }]
       ];
       /* ============ Multiplayer (P1) — WebSocket rooms: remote humans render as np rigs ============ */
-      var NET={ws:null,open:false,id:null,team:0,wantMp:false,sendT:0,remotes:{},roster:[],inRoom:false,roomMap:null,joinSeq:0};
+      var NET={ws:null,open:false,id:null,team:0,wantMp:false,sendT:0,remotes:{},roster:[],inRoom:false,roomMap:null,joinSeq:0,ready:false,serverV:0};
       function wsURL(){ // LM_WS only applies on public hosts — localhost/LAN always keep their own relay so dev + home play hit the local server
         var local=/^(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|.*\.local$)/.test(location.hostname);
         if(window.LM_WS && !local) return window.LM_WS;
@@ -5508,16 +5508,20 @@
           setTimeout(openSock,75000); // cold boot ceiling — try the socket anyway if health never answered
         } else openSock();
       }
-      function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; NET.joinSeq++; var r=el('mpRoom'); if(r) r.style.display='none';
+      function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; NET.ready=false; NET.joinSeq++; var r=el('mpRoom'); if(r) r.style.display='none';
         if(NET.ws){ try{ NET.ws.close(); }catch(e){} } for(var id in NET.remotes) netDrop(+id); }
       function netMsg(m){
         NET.log=(NET.log||[]); NET.log.push(m.t); if(NET.log.length>30) NET.log.shift();
-        if(m.t==='welcome'){ NET.id=m.id; NET.team=m.team; NET.remotes={}; mpCardState('FIND A ROOM');
+        if(m.t==='welcome'){ NET.id=m.id; NET.team=m.team; NET.remotes={}; NET.ready=false; NET.serverV=+m.v||0; mpCardState('FIND A ROOM');
           pickMode='tdm'; pickDiff='regular'; pickMap=m.map||pickMap; NET.roomMap=m.map||'yard';
           NET.roster=(m.players||[]).slice(); mpRoomShow(); return; }
         if(NET.inRoom){ // waiting lobby — roster msgs update the list, everything else waits for deploy
           if(m.t==='+p'&&m.p&&m.p.id!==NET.id){ if(!NET.roster.some(function(r){return r.id===m.p.id})) NET.roster.push(m.p); mpRoomRender(); }
           else if(m.t==='-p'){ NET.roster=NET.roster.filter(function(r){return r.id!==m.id}); mpRoomRender(); }
+          else if(m.t==='ready'){ for(var ri=0;ri<NET.roster.length;ri++) if(NET.roster[ri].id===m.id){ NET.roster[ri].ready=m.on; break; } mpRoomRender(); }
+          else if(m.t==='start'){ var ss=el('mpRoomSub'); if(ss) ss.textContent='ALL READY — DEPLOYING…';
+            var dd2=el('mpDeploy'); if(dd2) dd2.textContent='DEPLOYING…';
+            setTimeout(mpStartNow, Math.max(0,Math.min(8000,+m.d||1200))); }
           return; }
         if(m.t==='+p'&&m.p&&m.p.id!==NET.id){ if(!NET.roster.some(function(r){return r.id===m.p.id})) NET.roster.push(m.p);
           if(!NET.remotes[m.p.id]) spawnNetBot(m.p); }
@@ -5581,18 +5585,25 @@
       function mpRoomShow(){ NET.inRoom=true; mpRoomRender(); var r=el('mpRoom'); if(r) r.style.display='flex'; }
       function mpRoomRender(){
         var mapL=(MAPCFG[NET.roomMap]||{}).label||'TRAINING YARD';
-        var sub=el('mpRoomSub'); if(sub) sub.textContent=mapL+' · TEAM DEATHMATCH · '+NET.roster.length+' FIGHTER'+(NET.roster.length===1?'':'S')+(NET.roster.length<2?' — WAITING FOR PLAYERS':'');
+        var nR=0; NET.roster.forEach(function(p){ if(p.ready) nR++; });
+        var sub=el('mpRoomSub'); if(sub) sub.textContent=mapL+' · TEAM DEATHMATCH · '+NET.roster.length+' FIGHTER'+(NET.roster.length===1?'':'S')
+          +(NET.roster.length<2?' — WAITING FOR PLAYERS':' · '+nR+'/'+NET.roster.length+' READY'+(NET.ready&&nR<NET.roster.length?' — WAITING':''));
+        var db=el('mpDeploy'); if(db) db.textContent=NET.serverV<2?'DEPLOY':(NET.ready?'READY ✓ — TAP TO STAND DOWN':'DEPLOY');
         var blue=el('mpBlue'), red=el('mpRed'); if(!blue||!red) return; blue.innerHTML=''; red.innerHTML='';
         NET.roster.forEach(function(p){ var d=document.createElement('div'); d.className='rp'+(p.id===NET.id?' you':'');
           var nm=String(p.name||'Operator').replace(/[<>&"'`]/g,'')||'Operator';
           var nmEl=document.createElement('span'); nmEl.className='yn'; nmEl.textContent=p.id===NET.id?nm+' (You)':nm; d.appendChild(nmEl);
-          var wEl=document.createElement('span'); wEl.textContent=String(p.weap||'m4').toUpperCase(); d.appendChild(wEl);
+          var wEl=document.createElement('span'); wEl.textContent=String(p.weap||'m4').toUpperCase()+(NET.serverV>=2?(p.ready?' · READY':' —'):''); d.appendChild(wEl);
           (p.team===0?blue:red).appendChild(d); });
         if(!blue.children.length) blue.innerHTML='<div class="rp"><span class="yn">—</span></div>';
         if(!red.children.length) red.innerHTML='<div class="rp"><span class="yn">—</span></div>'; }
-      function mpDeploy(){
+      function mpDeploy(){ // ready-up: everyone drops together once the whole room is ready
         if(!NET.open||NET.id==null){ try{ lmToast('Not connected — rejoin the room.'); }catch(e){} return; }
-        NET.inRoom=false; var r=el('mpRoom'); if(r) r.style.display='none';
+        if(NET.serverV<2){ mpStartNow(); return; } // old relay without ready-sync — keep solo drop behaviour
+        NET.ready=!NET.ready; NET.send({t:'ready',on:NET.ready}); mpRoomRender(); }
+      function mpStartNow(){ // actual drop — fires when the relay says everyone is ready (or instantly on old relays)
+        if(!NET.inRoom) return;
+        NET.ready=false; NET.inRoom=false; var r=el('mpRoom'); if(r) r.style.display='none';
         pickMode='tdm'; pickDiff='regular'; pickMap=NET.roomMap||pickMap;
         G.mp=true; try{ tryLandscapeLock(); }catch(e){} startGame();
         NET.roster.forEach(function(p){ if(p.id!==NET.id) spawnNetBot(p); }); }

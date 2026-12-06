@@ -6,7 +6,7 @@ const { WebSocketServer } = require('ws');
 
 module.exports = function attachMP(server) {
   const wss = new WebSocketServer({ server, path: '/ws' });
-  const rooms = new Map(); // key -> { key, map, players: Map<id, player> }
+  const rooms = new Map(); // key -> { key, map, phase, players: Map<id, player> }
   let seq = 1;
   const MAXP = 10;
 
@@ -14,7 +14,7 @@ module.exports = function attachMP(server) {
     const base = 'tdm.' + map;
     let key = base, n = 0, r;
     while ((r = rooms.get(key)) && r.players.size >= MAXP) key = base + '.' + (++n);
-    if (!r) { r = { key, map, players: new Map() }; rooms.set(key, r); }
+    if (!r) { r = { key, map, phase: 'lobby', players: new Map() }; rooms.set(key, r); }
     return r;
   }
   function send(ws, o) { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }
@@ -22,7 +22,19 @@ module.exports = function attachMP(server) {
     const s = JSON.stringify(o);
     room.players.forEach(p => { if (p.ws !== except && p.ws.readyState === 1) p.ws.send(s); });
   }
-  function pub(p) { return { id: p.id, name: p.name, char: p.char, weap: p.weap, team: p.team, last: p.last }; }
+  function pub(p) { return { id: p.id, name: p.name, char: p.char, weap: p.weap, team: p.team, last: p.last, ready: !!p.ready }; }
+
+  // everyone in the lobby ready (>=2) → one synced start so the whole room drops together
+  function maybeStart(room) {
+    if (!room || room.phase === 'live' || room.players.size < 2) return;
+    let all = true;
+    room.players.forEach(p => { if (!p.ready) all = false; });
+    if (!all) return;
+    room.phase = 'live';
+    room.players.forEach(p => { p.ready = false; }); // clear for late joiners — they start on their own ready
+    bcast(room, { t: 'start', d: 1500 });
+    console.log('mp: ' + room.key + ' starting (' + room.players.size + ' players)');
+  }
 
   wss.on('connection', ws => {
     let me = null, room = null;
@@ -41,14 +53,20 @@ module.exports = function attachMP(server) {
           weap: String(m.weap || 'm4').slice(0, 16),
           team: t0 <= t1 ? 0 : 1,
           last: null,
+          ready: false,
         };
         room.players.set(me.id, me);
-        send(ws, { t: 'welcome', id: me.id, team: me.team, map: room.map, players: [...room.players.values()].map(pub) });
+        send(ws, { t: 'welcome', v: 2, id: me.id, team: me.team, map: room.map, players: [...room.players.values()].map(pub) });
         bcast(room, { t: '+p', p: pub(me) }, ws);
         console.log('mp: ' + me.name + ' joined ' + room.key + ' (' + room.players.size + ' players)');
         return;
       }
-      if (m.t === 's' && Array.isArray(m.p) && m.p.length >= 3) {
+      if (m.t === 'ready') {
+        me.ready = m.on !== false;
+        bcast(room, { t: 'ready', id: me.id, on: me.ready });
+        if (room.phase === 'live' && me.ready) send(ws, { t: 'start', d: 800 }); // match already going — drop straight in
+        else maybeStart(room);
+      } else if (m.t === 's' && Array.isArray(m.p) && m.p.length >= 3) {
         me.last = { p: m.p.slice(0, 3).map(Number), yaw: +m.yaw || 0, pitch: +m.pitch || 0, hp: +m.hp || 0 };
       } else if (m.t === 'shoot' && Array.isArray(m.p)) {
         // muzzle pos + aim dir — everyone else renders the tracer + positional shot sound
@@ -72,6 +90,7 @@ module.exports = function attachMP(server) {
         room.players.delete(me.id);
         bcast(room, { t: '-p', id: me.id });
         if (!room.players.size) rooms.delete(room.key);
+        else maybeStart(room); // a holdout leaving can un-block everyone's start
       }
     });
     ws.on('error', () => {});
