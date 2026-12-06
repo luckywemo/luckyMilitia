@@ -5476,8 +5476,11 @@
         }]
       ];
       /* ============ Multiplayer (P1) — WebSocket rooms: remote humans render as np rigs ============ */
-      var NET={ws:null,open:false,id:null,team:0,wantMp:false,sendT:0,remotes:{},roster:[],inRoom:false,roomMap:null};
-      function wsURL(){ return window.LM_WS||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'); }
+      var NET={ws:null,open:false,id:null,team:0,wantMp:false,sendT:0,remotes:{},roster:[],inRoom:false,roomMap:null,joinSeq:0};
+      function wsURL(){ // LM_WS only applies on public hosts — localhost/LAN always keep their own relay so dev + home play hit the local server
+        var local=/^(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|.*\.local$)/.test(location.hostname);
+        if(window.LM_WS && !local) return window.LM_WS;
+        return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'; }
       NET.send=function(o){ if(NET.ws&&NET.open) NET.ws.send(JSON.stringify(o)); };
       function mpCardState(t){ var c=document.querySelector('.featCard[data-mp] i'); if(c) c.textContent=t; }
       function netJoin(){
@@ -5485,18 +5488,27 @@
           try{ NET.ws.onclose=null; NET.ws.onmessage=null; NET.ws.onopen=null; NET.ws.close(); }catch(e){}
           NET.ws=null; NET.open=false; for(var id0 in NET.remotes) netDrop(+id0); }
         NET.wantMp=true; NET.roster=[]; NET.inRoom=false; try{ audio(); }catch(e){}
-        try{ NET.ws=new WebSocket(wsURL()); }catch(e){ mpCardState('SERVER OFFLINE'); try{ lmToast('Could not reach the match server.'); }catch(e2){} NET.wantMp=false; return; }
         mpCardState('CONNECTING…'); try{ centerMessage('CONNECTING…',1400); }catch(e){}
-        NET.ws.onopen=function(){ NET.open=true; NET.send({t:'join',name:playerName(),char:LO.char||'op',weap:G.weapon||'m4',map:'yard'}); }; // pinned to yard — one room everyone lands in
-        NET.ws.onmessage=function(ev){ var m; try{ m=JSON.parse(ev.data); }catch(e){ return; } netMsg(m); };
-        NET.ws.onclose=function(){ var was=G.mp, want=NET.wantMp, inRm=NET.inRoom; NET.open=false; NET.wantMp=false; NET.inRoom=false; for(var id in NET.remotes) netDrop(+id);
-          if(inRm){ var sub=el('mpRoomSub'); if(sub) sub.textContent='CONNECTION LOST — LEAVE AND REJOIN'; }
-          if(was){ G.mp=false; mpCardState('FIND A ROOM'); try{ lmToast('Disconnected from match server.'); }catch(e){} }
-          else if(want){ // socket died before welcome — no relay listening (static host / server down)
-            mpCardState('SERVER OFFLINE'); try{ lmToast('Match server unreachable — run: node server/index.cjs'); }catch(e){}
-            setTimeout(function(){ mpCardState('FIND A ROOM'); },3500); } };
+        var _opened=false, _seq=++NET.joinSeq;
+        var openSock=function(){ if(_opened||_seq!==NET.joinSeq) return; _opened=true;
+          try{ NET.ws=new WebSocket(wsURL()); }catch(e){ mpCardState('SERVER OFFLINE'); try{ lmToast('Could not reach the match server.'); }catch(e2){} NET.wantMp=false; return; }
+          NET.ws.onopen=function(){ NET.open=true; NET.send({t:'join',name:playerName(),char:LO.char||'op',weap:G.weapon||'m4',map:'yard'}); }; // pinned to yard — one room everyone lands in
+          NET.ws.onmessage=function(ev){ var m; try{ m=JSON.parse(ev.data); }catch(e){ return; } netMsg(m); };
+          NET.ws.onclose=function(){ var was=G.mp, want=NET.wantMp, inRm=NET.inRoom; NET.open=false; NET.wantMp=false; NET.inRoom=false; for(var id in NET.remotes) netDrop(+id);
+            if(inRm){ var sub=el('mpRoomSub'); if(sub) sub.textContent='CONNECTION LOST — LEAVE AND REJOIN'; }
+            if(was){ G.mp=false; mpCardState('FIND A ROOM'); try{ lmToast('Disconnected from match server.'); }catch(e){} }
+            else if(want){ // socket died before welcome — no relay listening (static host / server down)
+              mpCardState('SERVER OFFLINE'); try{ lmToast('Match server unreachable — run: node server/index.cjs'); }catch(e){}
+              setTimeout(function(){ mpCardState('FIND A ROOM'); },3500); } };
+        };
+        if(window.LM_WS && wsURL()===window.LM_WS){ // remote relay — free tier sleeps after ~15min idle; wake it via HTTP before the socket tries
+          mpCardState('WAKING SERVER…');
+          var wake=window.LM_WS.replace(/^wss:/,'https:').replace(/^ws:/,'http:').replace(/\/ws\/?$/,'')+'/api/health';
+          try{ fetch(wake,{mode:'no-cors',cache:'no-store'}).then(openSock,openSock); }catch(e){ openSock(); }
+          setTimeout(openSock,75000); // cold boot ceiling — try the socket anyway if health never answered
+        } else openSock();
       }
-      function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; var r=el('mpRoom'); if(r) r.style.display='none';
+      function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; NET.joinSeq++; var r=el('mpRoom'); if(r) r.style.display='none';
         if(NET.ws){ try{ NET.ws.close(); }catch(e){} } for(var id in NET.remotes) netDrop(+id); }
       function netMsg(m){
         NET.log=(NET.log||[]); NET.log.push(m.t); if(NET.log.length>30) NET.log.shift();

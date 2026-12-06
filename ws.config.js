@@ -8,4 +8,4 @@
  * WebSockets ignore same-origin policy, so the page can live on Vercel while the
  * relay runs on Railway/Render/fly.io — no CORS config needed.
  */
-window.LM_WS = '';
+window.LM_WS = 'wss://luckymilitia.onrender.com/ws'; // Render-hosted relay — static deploys (Vercel) reach MP through this
