@@ -942,7 +942,11 @@
         }
         MQF.files.forEach(function(u){ add(u,function(){ plFetch(u); }); });
         ['yard','docks','dust','shipment','frost','nuke','rust','raid','dome','valley','region'].forEach(function(k){ var u='assets/ui/thumbs/'+k+'.png'; add(u,function(){ plImg(u); }); });
-        ['assets/logo.webp','assets/key-art.webp','assets/soldier-poster.webp','assets/models/soldier.glb','assets/models/soldier_swat.glb','assets/models/soldier_green.glb','assets/models/char_punk.glb','assets/models/char_casual.glb','assets/models/char_hoodie.glb','assets/models/char_worker.glb','assets/models/char_farmer.glb','assets/models/char_suit.glb','assets/models/char_adventurer.glb','assets/models/char_beach.glb','assets/models/char_king.glb','assets/models/char_astronaut.glb','assets/models/show_warrior.glb','assets/models/show_armored.glb','assets/models/show_scout.glb','assets/models/show_lawman.glb','assets/models/show_trooper.glb'].forEach(function(u){ add(u,function(){ plFetch(u); }); });
+        ['assets/logo.webp','assets/key-art.webp','assets/soldier-poster.webp'].forEach(function(u){ add(u,function(){ plFetch(u); }); });
+        if(!PL_LIGHT){ // ~200MB of GLB bytes queued for IDB writes on page-open is a jetsam kill on iOS —
+          // touch devices fetch these on demand at deploy instead (IDB still caches them after)
+          ['assets/models/soldier.glb','assets/models/soldier_swat.glb','assets/models/soldier_green.glb','assets/models/char_punk.glb','assets/models/char_casual.glb','assets/models/char_hoodie.glb','assets/models/char_worker.glb','assets/models/char_farmer.glb','assets/models/char_suit.glb','assets/models/char_adventurer.glb','assets/models/char_beach.glb','assets/models/char_king.glb','assets/models/char_astronaut.glb','assets/models/show_warrior.glb','assets/models/show_armored.glb','assets/models/show_scout.glb','assets/models/show_lawman.glb','assets/models/show_trooper.glb'].forEach(function(u){ add(u,function(){ plFetch(u); }); });
+        }
       }
       function plPump(){
         if(!PL.q.length) return; // queue drains; started stays true — re-added only via plEnqueue

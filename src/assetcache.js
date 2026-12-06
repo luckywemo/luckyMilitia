@@ -74,6 +74,10 @@
   }
 
   function put(path, blob) {
+    // queue holds every fetched blob until its write lands — if downloads outrun
+    // IndexedDB, blobs pile up in RAM and iOS jetsam-kills the tab. This is only
+    // a cache warm: when the queue backs up, drop the warm rather than the page.
+    if (putQ.length >= 6) return;
     putQ.push(function () {
       return open().then(function (d) {
         if (!d) return;

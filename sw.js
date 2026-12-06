@@ -5,7 +5,7 @@
    - /src/, index    : network-first, cache fallback (fresh code when online)
    - other /assets/, /vendor/ : cache-first (small immutable files)
    Bump CACHE on every deploy that changes cached paths. */
-var CACHE = 'lm-v2';
+var CACHE = 'lm-v3';
 var SHELL = ['/', '/index.html', '/src/game.js', '/src/style.css',
   '/vendor/three.min.js', '/vendor/gltf-loader.min.js',
   '/assets/logo.webp', '/manifest.webmanifest'];
