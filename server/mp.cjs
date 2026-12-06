@@ -130,7 +130,7 @@ module.exports = function attachMP(server) {
         const b = (typeof m.id === 'string') ? room.bots.get(m.id) : null;
         if (b) { // a sim bot took fire — route it to the host who owns its HP
           const h = room.players.get(b.host);
-          if (h) send(h.ws, { t: 'hit', by: me.id, byName: me.name, bot: b.id,
+          if (h) send(h.ws, { t: 'hit', by: me.id, byName: me.name, bot: b.id, byT: me.team,
             dmg: Math.max(0, Math.min(200, +m.dmg || 0)), head: !!m.head,
             pos: me.last ? me.last.p : null });
           return;

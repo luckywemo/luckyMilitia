@@ -3048,7 +3048,8 @@
       }
       function botHurtBot(v,dmg,k){ if(!v || v.dead) return;
         if(v.np&&G.mp&&NET.open){ NET.send({t:'hit',id:v.id,bot:(k&&k._mpId)||0,dmg:Math.round(dmg),head:0}); return; } // host bot's round lands on a remote human — their client owns the HP
-        if(k){ v._mpKillerId=k.np?k.id:(k._mpId||0); v._mpKillerT=performance.now(); } // remember who did it — the death sweep needs wire ids
+        if(k){ v._mpKillerId=k.np?k.id:(k._mpId||(k.id!=null?k.id:(k.team===0?NET.id:0))); // remember who did it — the death sweep needs wire ids; a friendly non-rig killer is the host's own killstreak
+          v._mpKillerS=k.np?(k._pinfo?k._pinfo.team:null):(k._mpSide!=null?k._mpSide:(k._mpS!=null?k._mpS:(k.team!=null?(k.team===0?NET.team:1-NET.team):null))); v._mpKillerT=performance.now(); }
         v.hp-=dmg; v.hitFlash=0.12; v.lastHit={x:k.pos.x,z:k.pos.z,head:Math.random()<0.15,boom:false}; if(v.hp<=0) botKilledBy(v,k); }
       function botKilledBy(v,k){
         v.dead=true; v.fallT=0.55; var mk=v.mesh.userData.mark; if(mk) mk.visible=false;
@@ -3907,8 +3908,11 @@
         sHurt();
         if(!reduced) G.shake=Math.min(G.shake+0.01,0.02);
         if(player.hp<=0){ player.hp=0; G.deaths=(G.deaths||0)+1; G.lastKC={x:player.pos.x,z:player.pos.z,t:performance.now()}; G.deathSpot={x:player.pos.x,z:player.pos.z};
+          var _envD=G.mp; // MP: a fall/zone/env death credits nobody — remotes see by=0 and score it the same way
           if(G.mp&&NET.open){ var _recent=performance.now()-(G._netHurtT||-9e9)<3000;
-            NET.send({t:'dead',by:_recent?(G._netKiller||0):0,byS:_recent?G._netKillerSide:null,head:!!(_recent&&G._netHead)}); } // only attribute to a net hit that landed in the last 3s — falls/env deaths don't credit stale killers; byS keeps the frag scored even if the killer's id is already gone
+            var _bk=G.lastAttackerBot, _bRecent=_bk&&_bk._mpId&&(performance.now()-(G.lastAttackT||-9e9)<3000)&&(!_recent||G.lastAttackT>G._netHurtT); // a fill bot's rounds land locally — no net 'hit' is involved
+            _envD=!_recent&&!_bRecent;
+            NET.send({t:'dead',by:_bRecent?_bk._mpId:(_recent?(G._netKiller||0):0),byS:_bRecent?_bk._mpSide:(_recent?G._netKillerSide:null),head:!_bRecent&&!!(_recent&&G._netHead)}); } // only attribute to a hit that landed in the last 3s — falls/env deaths don't credit stale killers; byS keeps the frag scored even if the killer's id is already gone
           if(!G.firstBloodDone){ G.firstBloodDone=true; centerMessage('ENEMY FIRST BLOOD',1500); }
           if(G.mode==='ctf'&&CTF&&CTF.r.carrier==='p') flagDrop(CTF.r,player.pos.x,player.pos.z);
           if(G.mode==='royale'){
@@ -3918,7 +3922,7 @@
             else startSpectate();
           }
           else if(G.mode==='waves'||G.mode==='infected'||G.mode==='ops'){ endGame(false); }
-          else { if(G.mode==='kc') dropTag(player.pos.x,player.pos.z,true); else if(G.mode==='ffa'){ var la=G.lastAttackerBot; if(la){ la.kills=(la.kills||0)+1; G.enemyKills=Math.max(G.enemyKills,la.kills); } } else if(G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf') G.enemyKills++; var tr2=document.getElementById('teamRedNum'); if(tr2) tr2.textContent=G.enemyKills; killfeed('<em>'+G.lastAttackerName+'</em> <b>▸ AR ▸</b> You'); if((G.mode==='tdm' && G.enemyKills>=(G.mp&&NET.mode==='duel'?20:40)) || (G.mode==='duel' && G.enemyKills>=10) || (G.mode==='ffa' && G.enemyKills>=30)){ endGame(false); } else { centerMessage('ELIMINATED — RESPAWNING',1400); G.respawnT=1.6; showDeath(); } }
+          else { if(G.mode==='kc') dropTag(player.pos.x,player.pos.z,true); else if(G.mode==='ffa'){ var la=G.lastAttackerBot; if(la){ la.kills=(la.kills||0)+1; G.enemyKills=Math.max(G.enemyKills,la.kills); } } else if(G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf'){ if(!_envD) G.enemyKills++; } var tr2=document.getElementById('teamRedNum'); if(tr2) tr2.textContent=G.enemyKills; killfeed('<em>'+G.lastAttackerName+'</em> <b>▸ AR ▸</b> You'); if((G.mode==='tdm' && G.enemyKills>=(G.mp&&NET.mode==='duel'?20:40)) || (G.mode==='duel' && G.enemyKills>=10) || (G.mode==='ffa' && G.enemyKills>=30)){ endGame(false); } else { centerMessage('ELIMINATED — RESPAWNING',1400); G.respawnT=1.6; showDeath(); } }
         }
         updateHealthHUD();
       }
@@ -5589,7 +5593,10 @@
           if(m.t==='+p'&&m.p&&m.p.id!==NET.id){ if(!NET.roster.some(function(r){return r.id===m.p.id})) NET.roster.push(m.p); mpRoomRender(); }
           else if(m.t==='-p'){ NET.roster=NET.roster.filter(function(r){return r.id!==m.id}); mpRoomRender(); }
           else if(m.t==='ready'){ for(var ri=0;ri<NET.roster.length;ri++) if(NET.roster[ri].id===m.id){ NET.roster[ri].ready=m.on; break; } mpRoomRender(); }
-          else if(m.t==='team'){ for(var ti=0;ti<NET.roster.length;ti++) if(NET.roster[ti].id===m.id){ NET.roster[ti].team=m.team; break; } if(m.id===NET.id) NET.team=m.team; mpRoomRender(); }
+          else if(m.t==='team'){ for(var ti=0;ti<NET.roster.length;ti++) if(NET.roster[ti].id===m.id){ NET.roster[ti].team=m.team; break; }
+            if(m.id===NET.id){ NET.team=m.team;
+              for(var _tbi in NET.myBots){ NET.send({t:'bdel',id:_tbi}); netDrop(_tbi); } NET.myBots={}; NET.botIdQ={0:[],1:[]}; NET.pendingFill=[0,0]; mpFillSoon(); } // side swap retires the old fill set — bots' local teams were relative to the old side
+            mpRoomRender(); }
           else if(m.t==='start'){ var ss=el('mpRoomSub'); if(ss) ss.textContent='ALL READY — DEPLOYING…';
             var dd2=el('mpDeploy'); if(dd2) dd2.textContent='DEPLOYING…';
             var _sq=NET.joinSeq; setTimeout(function(){ if(_sq===NET.joinSeq) mpStartNow(); }, Math.max(0,Math.min(8000,+m.d||1200))); } // a stale timer must not deploy a different room
@@ -5609,7 +5616,7 @@
           tracer(fo, fo.clone().add(dd.multiplyScalar(45)), 0xffd9a0);
           sShot(fo.x,fo.z,fo.y,m.w); }
         else if(m.t==='hit'&&m.bot){ // my sim bot took fire — I own its HP (host only)
-          var hb=NET.myBots[m.bot]; if(hb&&!hb.dead){ var kb0=NET.remotes[m.by]; if(!(kb0&&kb0.team===0)) botHurtBot(hb, +m.dmg||20, kb0||{name:m.byName||'Hostile',pos:{x:hb.pos.x,z:hb.pos.z},team:hb.team===0?1:0}); } }
+          var hb=NET.myBots[m.bot]; if(hb&&!hb.dead){ var kb0=NET.remotes[m.by]; if(!(kb0&&kb0.team===0)) botHurtBot(hb, +m.dmg||20, kb0||{name:m.byName||'Hostile',pos:{x:hb.pos.x,z:hb.pos.z},team:hb.team===0?1:0,id:m.by,_mpS:m.byT}); } }
         else if(m.t==='hit'){ // a remote human shot me — my client owns my HP
           if(!G.mp||G.state!=='playing'||G.countdown>0||G.prematch>0||G.over) return; // no damage outside a live MP match
           var sb2=NET.remotes[m.by]; if(sb2&&sb2.team===0) return; // teammates can't hurt me — a modified client can send 'hit' anyway
@@ -5730,7 +5737,7 @@
         var q=NET.botIdQ[side]||(NET.botIdQ[side]=[]);
         var id=q.length?q.shift():('b'+NET.id+'x'+(NET.botSeq++)); // dead bots recycle their id — the remote rig revives in place
         b._mpId=id; b._mpSide=side; NET.myBots[id]=b; NET.remotes[id]=b; // remotes lets 'dead' resolve kills BY this bot
-        NET.send({t:'botadd',b:{id:id,name:b.name,team:side,char:'op',weap:b.w||'m4'}}); }
+        NET.send({t:'botadd',b:{id:id,name:(b.name||'BOT').replace(/^\[SQD] /,''),team:side,char:'op',weap:b.w||'m4'}}); } // [SQD] is a local squad marker — viewers mark friendlies themselves
       function mpBotFill(){
         if(!G.mp||G.state!=='playing'||G.over||NET.mode!=='tdm'||!mpIsHost()) return;
         var h=[0,0]; for(var i=0;i<NET.roster.length;i++){ var p=NET.roster[i]; if(p&&(p.team===0||p.team===1)) h[p.team]++; }
@@ -6763,7 +6770,7 @@
             if(_mb.dead){ if(!_mb._mpSent){ _mb._mpSent=1; // one report, whatever killed it — combat, zone, nades
                 var _kby=(performance.now()-(_mb._mpKillerT||0)<4000)?(_mb._mpKillerId||0):0;
                 var _kbR=(_kby&&_kby!==NET.id)?NET.remotes[_kby]:null;
-                var _kbS=_kby===NET.id?NET.team:(_kbR?(_kbR._pinfo?_kbR._pinfo.team:(_kbR._mpSide!=null?_kbR._mpSide:null)):null); // killer's server side — keeps the frag scored if its id is already gone from the room
+                var _kbS=_kby===NET.id?NET.team:(_kbR?(_kbR._pinfo?_kbR._pinfo.team:(_kbR._mpSide!=null?_kbR._mpSide:null)):(_mb._mpKillerS!=null?_mb._mpKillerS:null)); // killer's server side — keeps the frag scored if its id is already gone from the room
                 NET.send({t:'bdead',id:_bid,by:_kby,byS:_kbS}); (NET.botIdQ[_mb._mpSide]=NET.botIdQ[_mb._mpSide]||[]).push(_bid); // recycled id revives the remote rig on respawn
                 delete NET.myBots[_bid]; delete NET.remotes[_bid]; mpFillSoon(); } continue; } // fill is the only spawner in MP — the dead slot respawns through it
             _bs=_bs||{}; _bs[_bid]={p:[+_mb.pos.x.toFixed(2),+(_mb.pos.y||0).toFixed(2),+_mb.pos.z.toFixed(2)],yaw:+(_mb.aimYaw||_mb.bodyYaw||0).toFixed(3),pitch:0,hp:Math.max(0,_mb.hp|0)}; }

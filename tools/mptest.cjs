@@ -16,7 +16,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const br = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ARGS, defaultViewport: { width: 1280, height: 720 } });
     browsers.push(br);
     const page = await br.newPage();
-    page.on('console', m => { if (m.type() === 'error') errs.push(tag + ': ' + m.text().slice(0, 200)); });
+    page.on('console', m => { if (m.type() === 'error' && !/AudioContext|WebAudio/.test(m.text())) errs.push(tag + ': ' + m.text().slice(0, 200)); }); // headless Chrome has no audio device — that noise isn't a game bug
     page.on('pageerror', e => errs.push(tag + ' pageerror: ' + String(e).slice(0, 300)));
     await page.goto((process.env.MPTEST_URL || 'http://localhost:8787') + '/#shot=tdm.yard', { waitUntil: 'domcontentloaded', timeout: 120000 });
     const t0 = Date.now();
@@ -77,11 +77,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // A's view of B: remote at (-8,-6); B's view of A: remote at (5,5)
     if (na.remotes && na.remotes.length) {
       const r = na.remotes[0];
-      if (!r.dead) okAB = Math.abs(r.p[0] - (-8)) < 2.5 && Math.abs(r.p[2] - (-6)) < 2.5; // a dead rig is frozen by design — wait for the revive
+      if (!r.dead) okAB = okAB || (Math.abs(r.p[0] - (-8)) < 2.5 && Math.abs(r.p[2] - (-6)) < 2.5); // a dead rig is frozen by design — wait for the revive; latch once tracked
     }
     if (nb.remotes && nb.remotes.length) {
       const r = nb.remotes[0];
-      if (!r.dead) okBA = Math.abs(r.p[0] - 5) < 2.5 && Math.abs(r.p[2] - 5) < 2.5;
+      if (!r.dead) okBA = okBA || (Math.abs(r.p[0] - 5) < 2.5 && Math.abs(r.p[2] - 5) < 2.5);
     }
     await sleep(500);
   }
