@@ -25,3 +25,6 @@ assetview.html
 NUL
 .tmp_*
 /[0-9]*
+
+.vercel
+.env*
