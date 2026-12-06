@@ -5476,30 +5476,40 @@
         }]
       ];
       /* ============ Multiplayer (P1) — WebSocket rooms: remote humans render as np rigs ============ */
-      var NET={ws:null,open:false,id:null,team:0,wantMp:false,sendT:0,remotes:{}};
+      var NET={ws:null,open:false,id:null,team:0,wantMp:false,sendT:0,remotes:{},roster:[],inRoom:false,roomMap:null};
       function wsURL(){ return window.LM_WS||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'); }
       NET.send=function(o){ if(NET.ws&&NET.open) NET.ws.send(JSON.stringify(o)); };
+      function mpCardState(t){ var c=document.querySelector('.featCard[data-mp] i'); if(c) c.textContent=t; }
       function netJoin(){
         if(NET.ws){ // already connected — detach the dead socket's handlers so its async onclose can't stomp the fresh session
           try{ NET.ws.onclose=null; NET.ws.onmessage=null; NET.ws.onopen=null; NET.ws.close(); }catch(e){}
           NET.ws=null; NET.open=false; for(var id0 in NET.remotes) netDrop(+id0); }
-        NET.wantMp=true; try{ audio(); }catch(e){}
-        try{ NET.ws=new WebSocket(wsURL()); }catch(e){ try{ lmToast('Could not reach the match server.'); }catch(e2){} NET.wantMp=false; return; }
-        try{ centerMessage('CONNECTING…',1400); }catch(e){}
+        NET.wantMp=true; NET.roster=[]; NET.inRoom=false; try{ audio(); }catch(e){}
+        try{ NET.ws=new WebSocket(wsURL()); }catch(e){ mpCardState('SERVER OFFLINE'); try{ lmToast('Could not reach the match server.'); }catch(e2){} NET.wantMp=false; return; }
+        mpCardState('CONNECTING…'); try{ centerMessage('CONNECTING…',1400); }catch(e){}
         NET.ws.onopen=function(){ NET.open=true; NET.send({t:'join',name:playerName(),char:LO.char||'op',weap:G.weapon||'m4',map:pickMap}); };
         NET.ws.onmessage=function(ev){ var m; try{ m=JSON.parse(ev.data); }catch(e){ return; } netMsg(m); };
-        NET.ws.onclose=function(){ var was=G.mp; NET.open=false; NET.wantMp=false; for(var id in NET.remotes) netDrop(+id);
-          if(was){ G.mp=false; try{ lmToast('Disconnected from match server.'); }catch(e){} } };
+        NET.ws.onclose=function(){ var was=G.mp, want=NET.wantMp, inRm=NET.inRoom; NET.open=false; NET.wantMp=false; NET.inRoom=false; for(var id in NET.remotes) netDrop(+id);
+          if(inRm){ var sub=el('mpRoomSub'); if(sub) sub.textContent='CONNECTION LOST — LEAVE AND REJOIN'; }
+          if(was){ G.mp=false; mpCardState('FIND A ROOM'); try{ lmToast('Disconnected from match server.'); }catch(e){} }
+          else if(want){ // socket died before welcome — no relay listening (static host / server down)
+            mpCardState('SERVER OFFLINE'); try{ lmToast('Match server unreachable — run: node server/index.cjs'); }catch(e){}
+            setTimeout(function(){ mpCardState('FIND A ROOM'); },3500); } };
       }
-      function netLeave(){ NET.wantMp=false; G.mp=false; if(NET.ws){ try{ NET.ws.close(); }catch(e){} } for(var id in NET.remotes) netDrop(+id); }
+      function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; var r=el('mpRoom'); if(r) r.style.display='none';
+        if(NET.ws){ try{ NET.ws.close(); }catch(e){} } for(var id in NET.remotes) netDrop(+id); }
       function netMsg(m){
         NET.log=(NET.log||[]); NET.log.push(m.t); if(NET.log.length>30) NET.log.shift();
-        if(m.t==='welcome'){ NET.id=m.id; NET.team=m.team; NET.remotes={};
-          pickMode='tdm'; pickDiff='regular'; pickMap=m.map||pickMap;
-          G.mp=true; try{ tryLandscapeLock(); }catch(e){} startGame();
-          (m.players||[]).forEach(function(p){ if(p.id!==NET.id) spawnNetBot(p); }); }
-        else if(m.t==='+p'&&m.p&&m.p.id!==NET.id&&!NET.remotes[m.p.id]) spawnNetBot(m.p);
-        else if(m.t==='-p') netDrop(m.id);
+        if(m.t==='welcome'){ NET.id=m.id; NET.team=m.team; NET.remotes={}; mpCardState('FIND A ROOM');
+          pickMode='tdm'; pickDiff='regular'; pickMap=m.map||pickMap; NET.roomMap=m.map||'yard';
+          NET.roster=(m.players||[]).slice(); mpRoomShow(); return; }
+        if(NET.inRoom){ // waiting lobby — roster msgs update the list, everything else waits for deploy
+          if(m.t==='+p'&&m.p&&m.p.id!==NET.id){ if(!NET.roster.some(function(r){return r.id===m.p.id})) NET.roster.push(m.p); mpRoomRender(); }
+          else if(m.t==='-p'){ NET.roster=NET.roster.filter(function(r){return r.id!==m.id}); mpRoomRender(); }
+          return; }
+        if(m.t==='+p'&&m.p&&m.p.id!==NET.id){ if(!NET.roster.some(function(r){return r.id===m.p.id})) NET.roster.push(m.p);
+          if(!NET.remotes[m.p.id]) spawnNetBot(m.p); }
+        else if(m.t==='-p'){ NET.roster=NET.roster.filter(function(r){return r.id!==m.id}); netDrop(m.id); }
         else if(m.t==='shoot'&&m.id!==NET.id){ // remote muzzle flash — tracer + positional crack
           var fo=new THREE.Vector3(+m.p[0]||0,+m.p[1]||0,+m.p[2]||0);
           var dd=new THREE.Vector3(+m.d[0]||0,+m.d[1]||0,+m.d[2]||0); if(dd.lengthSq()<0.5) dd.set(0,0,-1);
@@ -5512,6 +5522,7 @@
           damagePlayer(+m.dmg||20, fp); }
         else if(m.t==='dead'){ var vb=NET.remotes[m.id], kb=NET.remotes[m.by]; NET.deadSeen=(NET.deadSeen||0)+1;
           var vname=vb?vb.name:'fighter', kname=(m.by===NET.id)?'You':(kb?kb.name:'Hostile');
+          NET.lastFeed=kname+' ▸ AR ▸ '+vname+(m.head?' · HEADSHOT':'');
           killfeed(kname+' <b>▸ AR ▸</b> <em>'+vname+'</em>'+(m.head?' · HEADSHOT':''));
           if(vb){ vb.dead=true; vb.fallT=0.55; vb.hp=0; }
           if(m.by===NET.id){ G.kills++; G.streak++; G.bestStreak=Math.max(G.bestStreak,G.streak); G.score+=m.head?150:100;
@@ -5553,6 +5564,27 @@
         var i=bots.indexOf(b); if(i>-1) bots.splice(i,1); removeBotMesh(b);
         if(G.spectBot===b) G.spectBot=null; if(G.lastAttackerBot===b) G.lastAttackerBot=null; // spectCam re-picks on the next frame
         try{ feedMsg('<em>'+(b.name||'Operator')+'</em> left the fight'); }catch(e){} }
+
+      /* ---- online room (waiting lobby) — roster fills live until you deploy ---- */
+      function mpRoomShow(){ NET.inRoom=true; mpRoomRender(); var r=el('mpRoom'); if(r) r.style.display='flex'; }
+      function mpRoomRender(){
+        var mapL=(MAPCFG[NET.roomMap]||{}).label||'TRAINING YARD';
+        var sub=el('mpRoomSub'); if(sub) sub.textContent=mapL+' · TEAM DEATHMATCH · '+NET.roster.length+' FIGHTER'+(NET.roster.length===1?'':'S')+(NET.roster.length<2?' — WAITING FOR PLAYERS':'');
+        var blue=el('mpBlue'), red=el('mpRed'); if(!blue||!red) return; blue.innerHTML=''; red.innerHTML='';
+        NET.roster.forEach(function(p){ var d=document.createElement('div'); d.className='rp'+(p.id===NET.id?' you':'');
+          var nm=String(p.name||'Operator').replace(/[<>&"'`]/g,'')||'Operator';
+          var nmEl=document.createElement('span'); nmEl.className='yn'; nmEl.textContent=p.id===NET.id?nm+' (You)':nm; d.appendChild(nmEl);
+          var wEl=document.createElement('span'); wEl.textContent=String(p.weap||'m4').toUpperCase(); d.appendChild(wEl);
+          (p.team===0?blue:red).appendChild(d); });
+        if(!blue.children.length) blue.innerHTML='<div class="rp"><span class="yn">—</span></div>';
+        if(!red.children.length) red.innerHTML='<div class="rp"><span class="yn">—</span></div>'; }
+      function mpDeploy(){
+        if(!NET.open||NET.id==null){ try{ lmToast('Not connected — rejoin the room.'); }catch(e){} return; }
+        NET.inRoom=false; var r=el('mpRoom'); if(r) r.style.display='none';
+        pickMode='tdm'; pickDiff='regular'; pickMap=NET.roomMap||pickMap;
+        G.mp=true; try{ tryLandscapeLock(); }catch(e){} startGame();
+        NET.roster.forEach(function(p){ if(p.id!==NET.id) spawnNetBot(p); }); }
+      function mpLeaveRoom(){ netLeave(); mpCardState('FIND A ROOM'); }
 
       function startGame(){ for(var bi=0;bi<BOOT_STEPS.length;bi++) BOOT_STEPS[bi][1](); setMusic(G.prematch>0?'tense':'combat'); }
       function showKillcamBanner(on){
@@ -6710,6 +6742,8 @@
         feats[fc].style.setProperty('--ft','url("assets/ui/thumbs/'+fm+'.png")');
         feats[fc].addEventListener('dblclick', function(){ if(this.getAttribute('data-mp')){ netJoin(); return; } tryLandscapeLock(); startGame(); });
       }
+      var mpd=el('mpDeploy'); if(mpd) mpd.addEventListener('click', function(){ audio(); mpDeploy(); });
+      var mpl=el('mpLeave'); if(mpl) mpl.addEventListener('click', function(){ audio(); mpLeaveRoom(); });
       /* ENTER deploys from anywhere in the lobby (not while typing, mid-match, or under a modal) */
       window.addEventListener('keydown', function(e){
         if(e.code!=='Enter'||e.repeat) return;
@@ -7001,9 +7035,9 @@
               heli:+(G.heliT||0).toFixed(1), smkN:smokeClouds.length, ping:(G.pingPt?1:0),
               drops:royaleLoot.length, nearWeap:!!nearWeap,
               tps:G.tps, tpsNear:!!G._tpsNear, tpsV:!!(tpsBot&&tpsBot.mesh.visible), gunV:gun.visible}; };
-            window.__net=function(){ return {open:NET.open,id:NET.id,team:NET.team,mp:!!G.mp,n:Object.keys(NET.remotes).length,log:NET.log,
+            window.__net=function(){ return {open:NET.open,id:NET.id,team:NET.team,mp:!!G.mp,inRoom:!!NET.inRoom,roster:NET.roster.map(function(r){return{id:r.id,name:r.name,team:r.team};}),n:Object.keys(NET.remotes).length,log:NET.log,
               remotes:Object.keys(NET.remotes).map(function(id){ var b=NET.remotes[id]; return {id:+id,name:b.name,team:b.team,dead:!!b.dead,hp:b.hp,p:[+b.pos.x.toFixed(1),+b.pos.y.toFixed(1),+b.pos.z.toFixed(1)],t:[+b.npT.x.toFixed(1),+b.npT.y.toFixed(1),+b.npT.z.toFixed(1)],spd:+((b.npSpd||0)).toFixed(1),kind:b.mesh.userData.kind}; }),
-              me:[+player.pos.x.toFixed(1),+(player.y||0).toFixed(1),+player.pos.z.toFixed(1)],yaw:+player.yaw.toFixed(2),deadSeen:NET.deadSeen||0,revived:NET.revived||0}; };
+              me:[+player.pos.x.toFixed(1),+(player.y||0).toFixed(1),+player.pos.z.toFixed(1)],yaw:+player.yaw.toFixed(2),deadSeen:NET.deadSeen||0,revived:NET.revived||0,lastFeed:NET.lastFeed||''}; };
             window.__netJoin=function(){ netJoin(); };
             window.__mpShootAt=function(id){ var b=NET.remotes[id]; if(!b) return 'no remote'; // park 7m north of the rig, face it, fire once
               player.pos.set(b.pos.x,0,b.pos.z+7); player.yaw=0; player.pitch=0; player.hp=Math.max(player.hp,50);

@@ -157,6 +157,20 @@
       <button class="ghostBtn" id="scClose">CLOSE · TAB</button>
     </div></div>
 
+    <!-- ===== ONLINE ROOM — multiplayer waiting lobby ===== -->
+    <div class="overlay" id="mpRoom" style="display:none;">
+      <div class="card" id="mpRoomCard">
+        <h1>ONLINE <span>ROOM</span></h1>
+        <p class="sub" id="mpRoomSub">CONNECTING…</p>
+        <div class="rosterGrid">
+          <div class="rosterTeam blue"><div class="rtHead">■ BLUE TEAM</div><div id="mpBlue"></div></div>
+          <div class="rosterTeam red"><div class="rtHead">■ RED TEAM</div><div id="mpRed"></div></div>
+        </div>
+        <button type="button" class="bigBtn" id="mpDeploy">DEPLOY</button>
+        <button type="button" class="ghostBtn" id="mpLeave">LEAVE ROOM</button>
+      </div>
+    </div>
+
     <!-- ===== MAIN MENU + LOBBY ===== -->
     <div class="overlay" id="startOverlay" style="display:none;">
       <div class="lobbyShell" id="startCard">

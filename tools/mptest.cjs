@@ -32,6 +32,26 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await A.evaluate('__netJoin()');
   await B.evaluate('__netJoin()');
 
+  // both should land in the online room — roster fills live until deploy
+  async function waitRoom(p) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < 40000) {
+      const n = await p.evaluate('__net()').catch(() => null);
+      if (n && n.open && n.inRoom && (n.roster || []).length >= 2) return n;
+      await sleep(800);
+    }
+    return null;
+  }
+  const ra = await waitRoom(A), rb = await waitRoom(B);
+  console.log('A room', JSON.stringify(ra && ra.roster), '| visible:', ra && await A.evaluate('document.getElementById("mpRoom").style.display'));
+  console.log('B room', JSON.stringify(rb && rb.roster), '| visible:', rb && await B.evaluate('document.getElementById("mpRoom").style.display'));
+  if (!ra || !rb) { console.log('FAIL: room/roster never filled'); process.exit(1); }
+  const roomOk = ra.roster.length === 2 && rb.roster.length === 2 &&
+    ra.roster.some(r => r.team === 0) && ra.roster.some(r => r.team === 1);
+
+  await A.evaluate('document.getElementById("mpDeploy").click()');
+  await B.evaluate('document.getElementById("mpDeploy").click()');
+
   // both should land in the same live MP match
   async function waitMp(p, tag) {
     const t0 = Date.now();
@@ -84,19 +104,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (bHp !== null && bHp <= 0) { deadOk = true; break; }
       await sleep(350);
     }
-    // dead broadcast must land on A — poll the deadSeen counter (the transient dead flag is racy under delayed delivery)
+    // dead broadcast must land on A — poll the deadSeen counter + NET.lastFeed (DOM feed items expire in 3.6s, evaluate round-trips are seconds under SwiftShader stalls)
     const t1 = Date.now();
     while (Date.now() - t1 < 16000) {
       const n2 = await A.evaluate('__net()');
-      if ((n2.deadSeen || 0) > 0) { rigDeadOk = true; break; }
+      if ((n2.deadSeen || 0) > 0) { rigDeadOk = true; feedOk = /You ▸ AR ▸/.test(n2.lastFeed || ''); break; }
       await sleep(400);
     }
     const n2 = await A.evaluate('__net()');
     console.log('B probe', JSON.stringify(await B.evaluate('__mpProbe()')));
     console.log('A msglog', JSON.stringify(n2.log));
-    const kf = await A.evaluate('(document.getElementById("killfeed")||{}).textContent||""');
-    feedOk = /You ▸ AR ▸/i.test(kf) || /▸.*Luckywemo/i.test(kf);
-    console.log('after kill — A remote', JSON.stringify(n2.remotes[0] || null), '| killfeed', JSON.stringify(kf.slice(0, 160)));
+    console.log('after kill — A remote', JSON.stringify(n2.remotes[0] || null), '| feed', JSON.stringify(n2.lastFeed));
     // B respawns (respawnT ~1.6s) → snap hp>0 → A's rig revives (revived counter is deterministic)
     const t2 = Date.now();
     while (Date.now() - t2 < 16000) {
@@ -113,6 +131,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await B.screenshot({ path: 'mp_b.png' });
 
   const issues = [];
+  if (!roomOk) issues.push('room roster wrong — expected 2 players on opposite teams');
   if (!((na.remotes || []).length >= 1 && (nb.remotes || []).length >= 1)) issues.push('a client saw zero remotes');
   if (!okAB) issues.push('A did not track B\'s position');
   if (!okBA) issues.push('B did not track A\'s position');

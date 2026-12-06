@@ -280,6 +280,10 @@
         border-radius:4px;cursor:pointer;background:transparent;color:var(--ink);
         font-family:inherit;font-size:14px;font-weight:700;letter-spacing:.06em;padding:10px;}
       #endCard{display:none;}
+      #mpRoom{align-items:center;z-index:46;}
+      #mpRoomCard{max-height:88vh;overflow-y:auto;}
+      #mpRoomCard .rosterGrid{margin:10px 0 14px;}
+      #mpRoomCard .rosterTeam .rp .yn{font-weight:700;}
       .statRow{display:flex;gap:8px;margin:0 0 14px;}
       .stat{flex:1;text-align:center;border:1px solid var(--line);border-radius:4px;padding:8px 4px;}
       .stat .v{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--accent);}
