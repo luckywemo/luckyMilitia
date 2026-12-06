@@ -68,20 +68,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   if (!sa || !sb) { console.log('FAIL: not in MP match'); await browser.close(); process.exit(1); }
 
   // teleport A to a distinctive spot — B's remote rig must track it
-  await A.evaluate('__testTp(5,5,0.5)');
-  await B.evaluate('__testTp(-8,-6,-2.0)');
   let okAB = false, okBA = false;
   const t0 = Date.now();
   while (Date.now() - t0 < 15000 && !(okAB && okBA)) {
+    await A.evaluate('__testTp(5,5,0.5)').catch(() => {});
+    await B.evaluate('__testTp(-8,-6,-2.0)').catch(() => {}); // fill bots can frag mid-probe — re-land on respawn
     const na = await A.evaluate('__net()'), nb = await B.evaluate('__net()');
     // A's view of B: remote at (-8,-6); B's view of A: remote at (5,5)
     if (na.remotes && na.remotes.length) {
       const r = na.remotes[0];
-      okAB = Math.abs(r.p[0] - (-8)) < 2.5 && Math.abs(r.p[2] - (-6)) < 2.5;
+      if (!r.dead) okAB = Math.abs(r.p[0] - (-8)) < 2.5 && Math.abs(r.p[2] - (-6)) < 2.5; // a dead rig is frozen by design — wait for the revive
     }
     if (nb.remotes && nb.remotes.length) {
       const r = nb.remotes[0];
-      okBA = Math.abs(r.p[0] - 5) < 2.5 && Math.abs(r.p[2] - 5) < 2.5;
+      if (!r.dead) okBA = Math.abs(r.p[0] - 5) < 2.5 && Math.abs(r.p[2] - 5) < 2.5;
     }
     await sleep(500);
   }

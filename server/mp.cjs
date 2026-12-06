@@ -17,9 +17,13 @@ module.exports = function attachMP(server) {
     const cap = MODE_CAP[mode] || MAXP;
     let key = base, n = 0, r;
     while ((r = rooms.get(key)) && r.players.size >= cap) key = base + '.' + (++n);
-    if (!r) { r = { key, map, mode: mode || 'tdm', phase: 'lobby', players: new Map() }; rooms.set(key, r); }
+    if (!r) { r = { key, map, mode: mode || 'tdm', phase: 'lobby', players: new Map(), bots: new Map() }; rooms.set(key, r); }
     return r;
   }
+  // host-simmed fill bots: id -> { id, host, name, team, char, weap, last }. The room's
+  // lowest player id owns the AI; everyone else sees them as remote rigs.
+  function botPub(b) { return { id: b.id, name: b.name, char: b.char, weap: b.weap, team: b.team, last: b.last }; }
+  function dropBot(room, b) { if (room.bots.delete(b.id)) bcast(room, { t: '-b', id: b.id }); }
   function send(ws, o) { try { if (ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) {} }
   function bcast(room, o, except) {
     const s = JSON.stringify(o);
@@ -66,7 +70,7 @@ module.exports = function attachMP(server) {
           ready: false,
         };
         room.players.set(me.id, me);
-        send(ws, { t: 'welcome', v: 2, id: me.id, team: me.team, map: room.map, mode: room.mode, phase: room.phase, players: [...room.players.values()].map(pub) });
+        send(ws, { t: 'welcome', v: 2, id: me.id, team: me.team, map: room.map, mode: room.mode, phase: room.phase, players: [...room.players.values()].map(pub), bots: [...room.bots.values()].map(botPub) });
         bcast(room, { t: '+p', p: pub(me) }, ws);
         console.log('mp: ' + me.name + ' joined ' + room.key + ' (' + room.players.size + ' players)');
         return;
@@ -88,7 +92,32 @@ module.exports = function attachMP(server) {
         me.ended = true;
         let all = room.players.size > 0;
         room.players.forEach(p => { if (!p.ended) all = false; });
-        if (all) { room.phase = 'lobby'; room.players.forEach(p => { p.ended = false; p.ready = false; }); }
+        if (all) { room.phase = 'lobby'; room.players.forEach(p => { p.ended = false; p.ready = false; });
+          room.bots.forEach(b => dropBot(room, b)); } // fill bots belong to the match — lobby wipes them
+      } else if (m.t === 'botadd' && m.b && typeof m.b.id === 'string') {
+        // host declares a sim bot — capped, sanitized, announced to everyone else
+        const id = m.b.id.slice(0, 24);
+        if (room.bots.size < 12 && m.b.id.length <= 24) {
+          const ex = room.bots.get(id);
+          if (ex && ex.host !== me.id) return; // don't let another player hijack a live bot id
+          const team = m.b.team === 1 ? 1 : 0;
+          room.bots.set(id, { id, host: me.id, name: String(m.b.name || 'BOT').replace(/[<>&"'`]/g, '').slice(0, 24) || 'BOT',
+            char: String(m.b.char || 'op').slice(0, 24), weap: String(m.b.weap || 'm4').slice(0, 16), team, last: ex ? ex.last : null });
+          if (!ex) bcast(room, { t: '+b', b: botPub(room.bots.get(id)) }, ws);
+        }
+      } else if (m.t === 'bdel' && typeof m.id === 'string') {
+        const b = room.bots.get(m.id); if (b && b.host === me.id) dropBot(room, b);
+      } else if (m.t === 'bdead' && typeof m.id === 'string') {
+        // host reports a sim bot's death — everyone else marks the rig + scores it
+        const b = room.bots.get(m.id);
+        if (b && b.host === me.id) bcast(room, { t: 'dead', id: b.id, by: (typeof m.by === 'string' && room.bots.has(m.by)) ? m.by : (+m.by || 0), head: !!m.head, bot: 1, byS: (m.byS === 0 || m.byS === 1) ? m.byS : null }, ws);
+      } else if (m.t === 'bs' && m.s && typeof m.s === 'object') {
+        // host's per-frame bot states — same shape as 's' but keyed by bot id
+        for (const bid in m.s) {
+          const b = room.bots.get(bid); if (!b || b.host !== me.id) continue;
+          const s = m.s[bid];
+          if (s && Array.isArray(s.p) && s.p.length >= 3) b.last = { p: s.p.slice(0, 3).map(v => Number.isFinite(+v) ? +v : 0), yaw: +s.yaw || 0, pitch: +s.pitch || 0, hp: +s.hp || 0 };
+        }
       } else if (m.t === 's' && Array.isArray(m.p) && m.p.length >= 3) {
         me.last = { p: m.p.slice(0, 3).map(v => Number.isFinite(+v) ? +v : 0), yaw: +m.yaw || 0, pitch: +m.pitch || 0, hp: +m.hp || 0 }; // NaN → null on the wire, corrupts every snap
       } else if (m.t === 'shoot' && Array.isArray(m.p)) {
@@ -98,14 +127,25 @@ module.exports = function attachMP(server) {
           w: String(m.w || 'm4').slice(0, 16) }, ws);
       } else if (m.t === 'hit') {
         // hit claims go to the victim only — their client owns its own HP
+        const b = (typeof m.id === 'string') ? room.bots.get(m.id) : null;
+        if (b) { // a sim bot took fire — route it to the host who owns its HP
+          const h = room.players.get(b.host);
+          if (h) send(h.ws, { t: 'hit', by: me.id, byName: me.name, bot: b.id,
+            dmg: Math.max(0, Math.min(200, +m.dmg || 0)), head: !!m.head,
+            pos: me.last ? me.last.p : null });
+          return;
+        }
+        // a host bot can be the shooter — keep its id so kill credit lands on the bot
+        const bt = (typeof m.bot === 'string') ? room.bots.get(m.bot) : null;
+        const botSrc = bt && bt.host === me.id ? bt : null;
         const v = room.players.get(+m.id);
-        if (v) send(v.ws, { t: 'hit', by: me.id, byName: me.name,
+        if (v) send(v.ws, { t: 'hit', by: botSrc ? botSrc.id : me.id, byName: botSrc ? botSrc.name : me.name,
           dmg: Math.max(0, Math.min(200, +m.dmg || 0)), head: !!m.head,
-          pos: me.last ? me.last.p : null });
+          pos: botSrc && botSrc.last ? botSrc.last.p : (me.last ? me.last.p : null) });
       } else if (m.t === 'dead') {
         // victim self-reports death — everyone marks the rig + killfeed
         console.log('mp: ' + me.name + ' died (by ' + (m.by || 0) + ') in ' + room.key);
-        bcast(room, { t: 'dead', id: me.id, by: +m.by || 0, head: !!m.head }, ws);
+        bcast(room, { t: 'dead', id: me.id, by: (typeof m.by === 'string' && room.bots.has(m.by)) ? m.by : (+m.by || 0), head: !!m.head, byS: (m.byS === 0 || m.byS === 1) ? m.byS : null }, ws);
       }
       } catch (e) { /* one bad frame must never kill the process */ }
     });
@@ -113,6 +153,7 @@ module.exports = function attachMP(server) {
       if (room && me) {
         room.players.delete(me.id);
         bcast(room, { t: '-p', id: me.id });
+        room.bots.forEach(b => { if (b.host === me.id) dropBot(room, b); }); // host's sim bots die with their owner
         if (!room.players.size) rooms.delete(room.key);
         else maybeStart(room); // a holdout leaving can un-block everyone's start
       }
@@ -126,6 +167,7 @@ module.exports = function attachMP(server) {
       rooms.forEach(room => {
         const s = {}; let any = false;
         room.players.forEach(p => { if (p.last) { s[p.id] = p.last; any = true; } });
+        room.bots.forEach(b => { if (b.last) { s[b.id] = b.last; any = true; } });
         if (any) bcast(room, { t: 'snap', s });
       });
     } catch (e) { /* a bad tick must not take the relay down */ }
