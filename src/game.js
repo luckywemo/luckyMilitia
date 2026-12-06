@@ -557,7 +557,10 @@
       /* ================= Three setup ================= */
       var container = document.getElementById('scene');
       var renderer;
-      try{ renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'}); }
+      var _isTouchDev=(('ontouchstart' in window)||navigator.maxTouchPoints>0);
+      // no MSAA/stencil on touch — the multisampled framebuffer at phone DPR is several
+      // hundred MB of GPU RAM, and losing it mid-match is what context-loss kills on
+      try{ renderer = new THREE.WebGLRenderer({antialias:!_isTouchDev, stencil:!_isTouchDev, powerPreference:'high-performance'}); }
       catch(gErr){
         errBox.style.display='block';
         errBox.textContent='Your browser/device could not start WebGL, so the battlefield cannot render. Enable hardware acceleration or update your browser, then reload.';
@@ -5562,7 +5565,9 @@
         if(u.model){ if(u.acts.death) u.acts.death.stop(); setBotAct(u,'legs','legsIdle'); setBotAct(u,'arms','armsIdle'); } }
       function spawnNetBot(p){
         var mesh=null, ch=p.char||'op';
-        if(ch!=='op'){ var r2=tpsRigFor(ch); if(r2) mesh=makeModelBot(r2); }
+        if(PL_LIGHT){ // touch: one shared rig for every remote — distinct per-char GLBs OOM iOS at deploy
+          mesh=OPB.ready()?makeOpBot():makeBotMesh(); }
+        if(!mesh&&ch!=='op'){ var r2=tpsRigFor(ch); if(r2) mesh=makeModelBot(r2); }
         if(!mesh){ var sr=pickSolRig(); if(sr&&sr.needGun&&!OPB.guns.rifle) sr=null;
           mesh=OPB.ready()? (sr&&Math.random()<0.75?makeModelBot(sr):makeOpBot()) : (sr?makeModelBot(sr):makeBotMesh()); }
         scene.add(mesh);
