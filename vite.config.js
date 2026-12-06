@@ -9,7 +9,7 @@ const copyStatic = {
   name: 'copy-static',
   apply: 'build',
   closeBundle() {
-    for (const p of ['src/game.js', 'vendor', 'assets']) cpSync(p, 'dist/' + p, { recursive: true })
+    for (const p of ['src/game.js', 'src/assetcache.js', 'ws.config.js', 'sw.js', 'vendor', 'assets']) cpSync(p, 'dist/' + p, { recursive: true })
   }
 }
 
