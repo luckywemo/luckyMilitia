@@ -124,11 +124,23 @@ Storage lives in `server/db.cjs` behind one async interface (`getPlayer`/`putPla
 
 The client sync layer is the "Server sync" block at the end of `src/game.js`: pushes every save (debounced), pulls a newer server save on boot, mints a session token after sign-in, and falls back to localStorage-only when no API answers.
 
+## Multiplayer (QUICKMATCH)
+
+Real online play lives in `server/mp.cjs` — a WebSocket room relay on `/ws` (team balance, 15Hz position snapshots, shoot/hit/dead relays). The lobby's **QUICKMATCH** card joins the shared `tdm.yard` room, opens a waiting lobby with the live BLUE/RED roster, and deploys into a Team Deathmatch where remote players render as live rigs.
+
+- **LAN / local**: run `npm start` (`node server/index.cjs`), then open `http://localhost:8787` — or `http://<PC-IP>:8787` from phones/other devices on the same Wi-Fi. Works today.
+- **Static deploys (Vercel) can't host the relay** — serverless has no long-lived sockets. The card shows `SERVER OFFLINE` there until you host the relay.
+- **Hosting the relay**: deploy this repo to Railway / Render / fly.io — `npm start` is auto-detected, `PORT` comes from the platform env, and the included `Dockerfile` covers Docker-based hosts. Then point the static site at it via **`ws.config.js`**:
+  ```js
+  window.LM_WS = 'wss://<your-relay-host>/ws';
+  ```
+  WebSockets aren't same-origin-bound, so the Vercel page can talk to a relay on another host with no CORS setup. Leave `LM_WS` empty when the game and relay share an origin (Docker / LAN / full-stack host).
+
 ## Known limits in this version
 
 - **X login needs app credentials:** `server/index.cjs` implements the real OAuth 2.0 + PKCE flow — it activates once `X_CLIENT_ID` / `X_CLIENT_SECRET` are set in `.env` (register an app at developer.x.com). Without them, the in-page preview flow is used.
 - **Progress syncs via the API:** saves persist in `localStorage` (`lm_save_v1`) and mirror to the server store — `data/players.json` by default, Redis when `REDIS_URL` is set in `.env`.
-- **No real multiplayer yet:** opponents are bots. Lobby buttons for multiplayer matchmaking, ranked, private matches, co-op, friends, store and battle pass show an honest "REQUIRES ONLINE SERVICES" badge — nothing is faked. The server scaffold is where a game server / WebSocket layer would live.
+- **Multiplayer needs the `/ws` relay hosted:** QUICKMATCH (lobby FEATURED row) works wherever `server/index.cjs` runs — LAN out of the box, or any stateful host (see the Multiplayer section). It can't run on a static-only deploy. Other lobby online buttons (ranked, private matches, co-op, friends, store, battle pass) still show the honest "REQUIRES ONLINE SERVICES" badge.
 - **Settings that persist:** master/SFX/ambience volume busses, render scale, reduced motion, HUD scale, invert-Y, quality preset — all saved into `lm_save_v1`.
 
 ## Project structure
