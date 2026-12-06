@@ -17,6 +17,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+// a game relay should stay up and log, never die silently — Render restarts
+// the whole service (every room + every socket) on any uncaught throw
+process.on('uncaughtException', e => console.error('[fatal-caught]', e && e.stack || e));
+process.on('unhandledRejection', e => console.error('[unhandled]', e && e.stack || e));
+
 /* ---------- .env loader (no deps) ---------- */
 const ENV = {};
 try {

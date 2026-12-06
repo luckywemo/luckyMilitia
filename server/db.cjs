@@ -28,24 +28,27 @@ function fileStore(DATA_DIR) {
   const read = n => { try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch (e) { return {}; } };
   const write = (n, obj) => { // tmp+rename — a crash mid-write must not truncate the store and wipe every save
     const tmp = file(n) + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(obj, null, 1));
-    fs.renameSync(tmp, file(n));
+    fs.writeFile(tmp, JSON.stringify(obj, null, 1), e => { if (!e) fs.rename(tmp, file(n), () => {}); });
   };
+  // in-memory copy — read once, write-through. Sync re-parsing the whole store on
+  // every request stalls the event loop as players.json grows → health-check timeouts
+  const cache = {};
+  const table = n => { if (!(n in cache)) cache[n] = read(n); return cache[n]; };
 
   return {
-    async getPlayer(id) { return read('players')[id]; },
-    async putPlayer(id, rec) { const all = read('players'); all[id] = rec; write('players', all); },
-    async listPlayers() { return read('players'); },
+    async getPlayer(id) { return table('players')[id]; },
+    async putPlayer(id, rec) { const all = table('players'); all[id] = rec; write('players', all); },
+    async listPlayers() { return table('players'); },
     async migratePlayer(fromId, toId) {
-      const all = read('players');
+      const all = table('players');
       if (!all[fromId] || all[toId]) return false;
       all[toId] = all[fromId]; write('players', all);
       return true;
     },
-    async getToken(t) { return read('tokens')[t]; },
+    async getToken(t) { return table('tokens')[t]; },
     async issueToken(id, name) {
       const t = crypto.randomBytes(24).toString('hex');
-      const all = read('tokens'); all[t] = { id, name, created: Date.now() }; write('tokens', all);
+      const all = table('tokens'); all[t] = { id, name, created: Date.now() }; write('tokens', all);
       return t;
     },
   };

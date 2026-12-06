@@ -17,10 +17,10 @@ module.exports = function attachMP(server) {
     if (!r) { r = { key, map, phase: 'lobby', players: new Map() }; rooms.set(key, r); }
     return r;
   }
-  function send(ws, o) { if (ws.readyState === 1) ws.send(JSON.stringify(o)); }
+  function send(ws, o) { try { if (ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) {} }
   function bcast(room, o, except) {
     const s = JSON.stringify(o);
-    room.players.forEach(p => { if (p.ws !== except && p.ws.readyState === 1) p.ws.send(s); });
+    room.players.forEach(p => { try { if (p.ws !== except && p.ws.readyState === 1) p.ws.send(s); } catch (e) {} }); // socket can close between the readyState check and the send — never let it kill the process
   }
   function pub(p) { return { id: p.id, name: p.name, char: p.char, weap: p.weap, team: p.team, last: p.last, ready: !!p.ready }; }
 
@@ -107,11 +107,13 @@ module.exports = function attachMP(server) {
 
   // state fan-out @ ~15Hz — one snapshot per room, everyone sees everyone
   setInterval(() => {
-    rooms.forEach(room => {
-      const s = {}; let any = false;
-      room.players.forEach(p => { if (p.last) { s[p.id] = p.last; any = true; } });
-      if (any) bcast(room, { t: 'snap', s });
-    });
+    try {
+      rooms.forEach(room => {
+        const s = {}; let any = false;
+        room.players.forEach(p => { if (p.last) { s[p.id] = p.last; any = true; } });
+        if (any) bcast(room, { t: 'snap', s });
+      });
+    } catch (e) { /* a bad tick must not take the relay down */ }
   }, 66);
 
   console.log('  MP: WebSocket rooms on /ws (P1 relay)');
