@@ -3086,6 +3086,8 @@
         var bl=G.mode==='hardpoint'?G.hpPoints:G.teamKills, rd=G.mode==='hardpoint'?(G.hpRed||0):G.enemyKills;
         if(bl!==_thB){ _thB=bl; var tb=document.getElementById('teamBlueNum'); if(tb) tb.textContent=bl; }
         if(rd!==_thR){ _thR=rd; var tr=document.getElementById('teamRedNum'); if(tr) tr.textContent=rd; }
+        var _cb=G.mode==='tdm'&&(G.enemyKills-G.teamKills)>=15; // rubber-band — down 15+ in TDM, your shots hit 15% harder until you close it
+        if(_cb!==G._cbOn){ G._cbOn=_cb; if(_cb&&G.state==='playing'){ centerMessage('COMEBACK PROTOCOL — DAMAGE +15%',1500); feedMsg('<b>COMEBACK PROTOCOL</b> online — +15% damage until the gap closes'); sRadio('obj'); } else if(!_cb&&G.state==='playing'){ feedMsg('<em>Comeback protocol</em> off — gap closed'); } }
       }
       function opMove(b,u,dist,tp,dt){
         var R=_opMv; R.x=R.z=0; R.k=1;
@@ -3302,7 +3304,7 @@
         opKick(); // OPB still missing? re-issue the GLB loads on a slow tick so bots/TPS self-heal
         var mesh=OPB.ready()? (_sr && Math.random()<0.75 ? makeModelBot(_sr) : makeOpBot()) : (_sr? makeModelBot(_sr) : makeBotMesh()); scene.add(mesh);
         var df=diff();
-        var hp = Math.round((100 + (wave-1)*15) * df.hp);
+        var hp = Math.round((100 + (wave-1)*15) * df.hp * (G.hardcore?0.5:1));
         bots.push({
           name:BOT_NAMES[(Math.random()*BOT_NAMES.length)|0],
           mesh:mesh, pos:new THREE.Vector3(sp.x+(Math.random()*3-1.5),0,sp.z+(Math.random()*3-1.5)),
@@ -3536,7 +3538,7 @@
       var LO={optic:'iron',mag:'std',grip:'none',perk:'none',nade:'frag2',op:'assault',skin:'issue',char:'op'};
       function curMag(){ return curW().mag + (LO.mag==='ext'?10:0); }
       function reloadTime(){ var t=curW().reload; if(LO.mag==='ext') t*=1.12; if(LO.perk==='fasthands') t*=0.7; return t; }
-      function maxHp(){ var h=100; if(LO.perk==='tough') h+=25; if(LO.op==='heavy') h+=15; return h; }
+      function maxHp(){ var h=100; if(LO.perk==='tough') h+=25; if(LO.op==='heavy') h+=15; if(G.hardcore) h*=0.5; return h; }
 
       var el = function(id){ return document.getElementById(id); };
       var healthNum=el('healthNum'), healthBar=el('healthBar'), timerEl=el('timer'),
@@ -3716,6 +3718,8 @@
       function playerShoot(now){
         var w=curW();
         if(G.medT>0) return; // hands busy on the medkit
+        if(sprintRef.sprint && mlRef.moving) return; // no firing out of a full sprint
+        if(G.sprintOut>0) return; // sprint-out raise — the gap between stopping the run and the first shot
         if(G.reloading>0) return;
         if(G.ammo<=0){ if(now-G.lastShot>300){ sEmpty(); G.lastShot=now; startReload(); } return; }
         if(now-G.lastShot<w.rate) return;
@@ -3753,7 +3757,7 @@
           tracer(mzl, hit.point, 0xffd9a0);
           if(hit.bot){
             anyHit=true; if(hit.head) anyHead=true; G.hits++;
-            var dmg = Math.round((hit.head? w.head : w.dmg) * dmgFalloff(w,hit.dist));
+            var dmg = Math.round((hit.head? w.head : w.dmg) * dmgFalloff(w,hit.dist) * (G._cbOn?1.15:1));
             if(hit.bot.np){ if(hit.bot.team!==0) NET.send({t:'hit',id:hit.bot.id,dmg:dmg,head:hit.head?1:0}); } // remote human — their client owns their HP; no friendly fire
             else hit.bot.hp-=dmg;
             hit.bot.hitFlash=0.12; hit.bot.lastHit={x:player.pos.x,z:player.pos.z,head:hit.head,boom:false};
@@ -3781,6 +3785,13 @@
         setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); },3600);
         while(kf.children.length>5) kf.removeChild(kf.firstChild);
       }
+      function onStreak(){ // streak rewards — shared by solo killBot and the MP dead-handler so MP earns the same ladder
+        if(G.streak%3===0&&G.mode!=='royale'&&player.kits<2){ player.kits++; feedMsg('<b>STREAK BONUS</b> — +1 MEDKIT'); updateKitHUD(); } // every 3rd frag refills the pouch
+        if(G.streak===3 && !G.uavUsed){ G.uavUsed=true; G.uavT=18; centerMessage('UAV ONLINE — HOSTILES ON MINIMAP',1700); feedMsg('<b>UAV</b> online for 18s'); sStreak('uav'); var ub=document.getElementById('uavBtn'); if(ub) ub.classList.add('ready'); }
+        if(G.streak>=5 && !G.airReady){ G.airReady=true; centerMessage('AIRSTRIKE READY — PRESS X',1700); feedMsg('<b>AIRSTRIKE</b> ready — press <b>X</b>'); sStreak('air'); var ab=document.getElementById('airBtn'); if(ab) ab.classList.add('ready'); }
+        if(G.streak===6 && !G.empUsed){ G.empUsed=true; G.empT=16; centerMessage('DISRUPTOR ONLINE — ENEMY TARGETING JAMMED',1700); feedMsg('<b>DISRUPTOR</b> pulse — hostile aim scrambled for 16s'); sStreak('uav'); sRadio('obj'); var eb=document.getElementById('empBtn'); if(eb) eb.classList.add('ready'); }
+        if(G.streak===8 && !G.heliUsed){ G.heliUsed=true; G.heliT=42; centerMessage('GUNSHIP INBOUND',1700); feedMsg('<b>GUNSHIP</b> on station — 42s of air support'); sJet(); sRadio('obj'); var hb=document.getElementById('heliBtn'); if(hb) hb.classList.add('ready'); }
+      }
       function killBot(b, head){
         G.lastKC={x:b.pos.x,z:b.pos.z,t:performance.now()};
         if(G.mp){ b._mpKillerId=NET.id; b._mpKillerT=performance.now(); } // host's own frag on a fill bot
@@ -3789,7 +3800,7 @@
         dropBotLoot(b); b._kitDrop=Math.random()<0.34; if(b._kitDrop) dropMedkitAt(b.pos.x,b.pos.z);
         if(G.mode==='ctf') ctfDropCarrier(b);
         G.kills++; G.heat=(G.heat||0)+1; if(G.mode!=='kc'&&G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf') G.teamKills++; G.streak++; G.bestStreak=Math.max(G.bestStreak,G.streak);
-        if(G.streak%3===0&&G.mode!=='royale'&&player.kits<2){ player.kits++; feedMsg('<b>STREAK BONUS</b> — +1 MEDKIT'); updateKitHUD(); } // every 3rd frag refills the pouch
+        onStreak();
         // medals — multi-kill window, first blood, revenge, longshot
         var _nw=performance.now(), medal=null;
         if(_nw-(G.mkT||0)<4000) G.mkCount=(G.mkCount||0)+1; else G.mkCount=1;
@@ -3811,11 +3822,6 @@
         if(kc){ kc.querySelector('.kcPts').textContent='+'+pts; kc.querySelector('.kcTxt').textContent=(medal||(head?'HEADSHOT':G.streak>=3?G.streak+' KILL STREAK':'ELIMINATED')); kc.classList.remove('pop'); void kc.offsetWidth; kc.classList.add('pop'); }
         var st=document.getElementById('streakTag');
         if(st){ if(G.streak>=3){ st.style.display='block'; document.getElementById('streakNum').textContent=G.streak; } }
-        // Killstreaks
-        if(G.streak===3 && !G.uavUsed){ G.uavUsed=true; G.uavT=18; centerMessage('UAV ONLINE — HOSTILES ON MINIMAP',1700); feedMsg('<b>UAV</b> online for 18s'); sStreak('uav'); var ub=document.getElementById('uavBtn'); if(ub) ub.classList.add('ready'); }
-        if(G.streak>=5 && !G.airReady){ G.airReady=true; centerMessage('AIRSTRIKE READY — PRESS X',1700); feedMsg('<b>AIRSTRIKE</b> ready — press <b>X</b>'); sStreak('air'); var ab=document.getElementById('airBtn'); if(ab) ab.classList.add('ready'); }
-        if(G.streak===6 && !G.empUsed){ G.empUsed=true; G.empT=16; centerMessage('DISRUPTOR ONLINE — ENEMY TARGETING JAMMED',1700); feedMsg('<b>DISRUPTOR</b> pulse — hostile aim scrambled for 16s'); sStreak('uav'); sRadio('obj'); var eb=document.getElementById('empBtn'); if(eb) eb.classList.add('ready'); }
-        if(G.streak===8 && !G.heliUsed){ G.heliUsed=true; G.heliT=42; centerMessage('GUNSHIP INBOUND',1700); feedMsg('<b>GUNSHIP</b> on station — 42s of air support'); sJet(); sRadio('obj'); var hb=document.getElementById('heliBtn'); if(hb) hb.classList.add('ready'); }
         sKill();
         hitmark.classList.add('kill');
         killfeed('You <b>▸ '+curW().name+' ▸</b> <em>'+(b.name||'Hostile')+'</em>'+(head?' · HEADSHOT':''));
@@ -3917,7 +3923,9 @@
           if(G.mp&&NET.open){ var _recent=performance.now()-(G._netHurtT||-9e9)<3000;
             var _bk=G.lastAttackerBot, _bRecent=_bk&&_bk._mpId&&(performance.now()-(G.lastAttackT||-9e9)<3000)&&(!_recent||G.lastAttackT>G._netHurtT); // a fill bot's rounds land locally — no net 'hit' is involved
             _envD=!_recent&&!_bRecent;
-            NET.send({t:'dead',by:_bRecent?_bk._mpId:(_recent?(G._netKiller||0):0),byS:_bRecent?_bk._mpSide:(_recent?G._netKillerSide:null),byN:_bRecent?(String(_bk.name||'').replace(/^\[SQD\] /,'')||null):(_recent?G._netKillerName:null),head:!_bRecent&&!!(_recent&&G._netHead),p:[+player.pos.x.toFixed(2),+player.pos.z.toFixed(2)],dk:_dkDrop}); } // only attribute to a hit that landed in the last 3s — falls/env deaths don't credit stale killers; byS keeps the frag scored, byN keeps the feed named, p+dk keep the ~1-in-3 kit drop identical on every client
+            var _byW=_bRecent?_bk._mpId:(_recent?(G._netKiller||0):0);
+            var _as=[], _an=performance.now(); if(G._atkLog) for(var _ai in G._atkLog){ if(_an-G._atkLog[_ai]<5000&&_ai!==String(_byW)) _as.push(isNaN(+_ai)?_ai:+_ai); } G._atkLog={}; // assists — everyone who tagged me in the last 5s, minus the killer
+            NET.send({t:'dead',by:_byW,byS:_bRecent?_bk._mpSide:(_recent?G._netKillerSide:null),byN:_bRecent?(String(_bk.name||'').replace(/^\[SQD\] /,'')||null):(_recent?G._netKillerName:null),head:!_bRecent&&!!(_recent&&G._netHead),p:[+player.pos.x.toFixed(2),+player.pos.z.toFixed(2)],dk:_dkDrop,as:_as.length?_as:null}); } // only attribute to a hit that landed in the last 3s — falls/env deaths don't credit stale killers; byS keeps the frag scored, byN keeps the feed named, p+dk keep the ~1-in-3 kit drop identical on every client, as pays the assists
           if(!G.firstBloodDone){ G.firstBloodDone=true; centerMessage('ENEMY FIRST BLOOD',1500); }
           if(G.mode==='ctf'&&CTF&&CTF.r.carrier==='p') flagDrop(CTF.r,player.pos.x,player.pos.z);
           if(G.mode==='royale'){
@@ -5140,7 +5148,7 @@
               var _bwm={sniper:2.1,shotgun:1.55,m4:1,smg:0.85}[b.w]||1;
               var _bwd=dmgFalloff(WEAPONS[b.w]||WEAPONS.m4,dist)*_bwm;
               if(b.tgt!==player){ if(!(G.mode==='royale'&&G.dropping) && Math.random()<Math.min(G.mode==='royale'?0.32:0.6,Math.max(0.1,(0.45-dist*0.006)*df2.acc))) botHurtBot(b.tgt,(12+Math.random()*8)*_bwd*(G.mode==='royale'?0.45:1),b); }
-              else if(Math.random()<Math.min(0.75,Math.max(0.08,pHit)) && _bwd>0.05){ _hurt=true; G.lastAttackerName=b.name||'Hostile'; G.lastAttackerBot=b; G.lastAttackT=performance.now(); damagePlayer((14+Math.random()*8+G.wave*0.4)*df2.dmg*_bwd*adpt(), b.pos); }
+              else if(Math.random()<Math.min(0.75,Math.max(0.08,pHit)) && _bwd>0.05){ _hurt=true; G.lastAttackerName=b.name||'Hostile'; G.lastAttackerBot=b; G.lastAttackT=performance.now(); if(G.mp&&b._mpId!=null)(G._atkLog=G._atkLog||{})[b._mpId]=G.lastAttackT; damagePlayer((14+Math.random()*8+G.wave*0.4)*df2.dmg*_bwd*adpt(), b.pos); }
               // near-miss crack — the shot line snaps past the player's head (crossfire included)
               if(!_hurt && G.respawnT<=0 && performance.now()-(G.whizT||0)>140){
                 _v5.set(player.pos.x, G.eyeH+player.y, player.pos.z);
@@ -5196,6 +5204,11 @@
           mm.fillStyle=b.team===0?'#3aa0ff':'#e0523a';
           mm.beginPath(); mm.arc((b.pos.x+mx2+hw2)*sc,(b.pos.z+mz2+hw2)*sc,3,0,7); mm.fill(); }
         G._mmE=_mmE;
+        // supply drop — pulsing gold diamond for the crate's whole lifetime; it leaves royaleLoot on pickup
+        for(var si5=0;si5<royaleLoot.length;si5++){ var sp5=royaleLoot[si5]; if(sp5.kind!=='supply') continue;
+          var sx5=(sp5.x+mx2+hw2)*sc, sz5=(sp5.z+mz2+hw2)*sc, _spu=1+0.3*Math.sin(_mmNow*0.010);
+          mm.save(); mm.translate(sx5,sz5); mm.scale(_spu,_spu); mm.fillStyle='#ffd23a';
+          mm.beginPath(); mm.moveTo(0,-4.4); mm.lineTo(3.2,0); mm.lineTo(0,4.4); mm.lineTo(-3.2,0); mm.closePath(); mm.fill(); mm.restore(); }
         // ground ping — white diamond flash while fresh
         if(G.pingPt && _mmNow-G.pingPt.t<9000){ mm.fillStyle='#fff'; var px2=(G.pingPt.x+mx2+hw2)*sc, pz2=(G.pingPt.z+mz2+hw2)*sc;
           var ppu=1+0.35*Math.sin(_mmNow*0.012); mm.save(); mm.translate(px2,pz2); mm.scale(ppu,ppu);
@@ -5559,11 +5572,11 @@
         NET.myBots={}; NET.botIdQ={0:[],1:[]}; NET.pendingFill=[0,0];
         var _psp=playerSpawnPos(); player.pos.set(_psp[0],0,_psp[1]); player.yaw=(MAPCFG[pickMap]&&MAPCFG[pickMap].face)||0; player.pitch=0; player.hp=maxHp(); player.y=0; player.vy=0; G.mvVx=G.mvVz=0;
         G.time=(pickMode==='ops'?600:180); G.score=0; G.kills=0; G.wave=0; G.shots=0; G.hits=0;
-        G.mode=pickMode; G.diff=pickDiff; G.weapon='m4'; G.wAmmo={}; MAG=30; buildGun('m4'); G.ammo=curMag(); G.reserve=(pickMode==='practice'?9999:Math.round(WEAPONS.m4.reserve*(LO.perk==='scav'?1.5:1)*(LO.nade==='frag3'?0.75:1))); G.reloading=0; G.nades=(LO.nade==='frag3'?3:(LO.nade==='mix'||LO.nade==='smk')?1:2); G.stuns=(LO.nade==='mix'?2:0); G.smokes=(LO.nade==='smk'?2:0); G.uavT=0; G.airReady=false; G.uavUsed=false; G.heliT=0; G.heliUsed=false; G.empT=0; G.empUsed=false; G.pingPt=null; G.pingCd=0; smokeClouds.length=0; G.teamKills=0; G.enemyKills=0; G.respawnT=0; G.shotLatch=false; G.combo=0; G.comboT=0; G.flashT=0; G.promotedLv=lvlOf(CAREER.xp);
+        G.mode=pickMode; G.diff=pickDiff; G.hardcore=pickHC; G.weapon='m4'; G.wAmmo={}; MAG=30; buildGun('m4'); G.ammo=curMag(); G.reserve=(pickMode==='practice'?9999:Math.round(WEAPONS.m4.reserve*(LO.perk==='scav'?1.5:1)*(LO.nade==='frag3'?0.75:1))); G.reloading=0; G.nades=(LO.nade==='frag3'?3:(LO.nade==='mix'||LO.nade==='smk')?1:2); G.stuns=(LO.nade==='mix'?2:0); G.smokes=(LO.nade==='smk'?2:0); G.uavT=0; G.airReady=false; G.uavUsed=false; G.heliT=0; G.heliUsed=false; G.empT=0; G.empUsed=false; G.pingPt=null; G.pingCd=0; smokeClouds.length=0; G.teamKills=0; G.enemyKills=0; G.respawnT=0; G.shotLatch=false; G.combo=0; G.comboT=0; G.flashT=0; G.promotedLv=lvlOf(CAREER.xp);
         G.spect=false; G.spectBot=null; spectTag(false); G.msnGrade=null; G.tgtHits=0; G.ops=(pickMode==='ops'?(pickOps||'holdline'):null); G.mp=!!(NET.wantMp&&NET.open);
         player.armor=0; player.plates=0; player.kits=0; G.medT=0; G.cash=0; G.lastHurtT=0; G.dropping=false; G.gulag=null; G.gulagUsed=false; G.selfRevive=false; G.buyOpen=false; clearRoyaleExtras();
         G.fireT=0; G.cycleT=0; G.mantleT=0; G.mantleToY=0; G.lean=0; G.airVx=0; G.airVz=0; G.inspT=0; G.meleeT=0; G.cookT=0; G.throwT=0; G.tacT=0; G.tacB=0; G.adsB=0; G.flourT=0.9; G.camRoll=0; G.drawn={m4:true}; VMO.px=VMO.py=VMO.pz=VMO.rx=VMO.ry=VMO.rz=0;
-        G.headshots=0; G.deaths=0; G.heat=0; G.careT=45+Math.random()*20; G.careIdx=0; G.weapRaise=1; G.landDip=0; G.paused=false; G.countdown=4.6; G.prematch=((G.mode!=='royale'&&G.mode!=='ops'&&G.mode!=='practice')&&!TUT.active)?6.5:0; // short orbit — loading screen already covered the wait hidePm(); // class panel is opt-in during the flyover — L key or tap the deploy timer, it no longer force-opens over the match start G.mkT=0; G.mkCount=0; G.firstBloodDone=false; G.overtime=false; G.matchPoint=false; G.spawnProt=1.4; G.podium=null; G.killcamT=0; G.lastKC=null; G.cdShown=-1; G.crouch=false; G.eyeH=1.62; G.slideT=0; G.slideVx=0; G.slideVz=0; G.hpPoints=0; G.hpIdx=0; G.hpTimer=30; G.hpTick=0; G.lastAttackerName='Hostile';
+        G.headshots=0; G.deaths=0; G.heat=0; G.careT=45+Math.random()*20; G.careIdx=0; G.weapRaise=1; G.landDip=0; G.sprintOut=0; G._wasSprint=false; G._atkLog={}; G.assists=0; G._cbOn=false; G.paused=false; G.countdown=4.6; G.prematch=((G.mode!=='royale'&&G.mode!=='ops'&&G.mode!=='practice')&&!TUT.active)?6.5:0; // short orbit — loading screen already covered the wait hidePm(); // class panel is opt-in during the flyover — L key or tap the deploy timer, it no longer force-opens over the match start G.mkT=0; G.mkCount=0; G.firstBloodDone=false; G.overtime=false; G.matchPoint=false; G.spawnProt=1.4; G.podium=null; G.killcamT=0; G.lastKC=null; G.cdShown=-1; G.crouch=false; G.eyeH=1.62; G.slideT=0; G.slideVx=0; G.slideVz=0; G.hpPoints=0; G.hpIdx=0; G.hpTimer=30; G.hpTick=0; G.lastAttackerName='Hostile';
         G.deployT=0; G.deployTotal=G.prematch>0?6.5:4.6; G._whooshed=false;
         var _po=document.getElementById('pauseOverlay'); if(_po) _po.style.display='none'; var _do=document.getElementById('deathOverlay'); if(_do) _do.style.display='none'; var _so=document.getElementById('scoreOverlay'); if(_so) _so.style.display='none';
         document.body.classList.remove('lowhp','scoped');
@@ -5615,7 +5628,7 @@
           spawnMedStations(); // fixed health crates — deterministic spots, same on every MP client
         }],
         ['FINAL CHECKS', function(){
-          G.state='playing'; document.body.classList.add('inMatch'); updateKitHUD();
+          G.state='playing'; document.body.classList.add('inMatch'); document.body.classList.toggle('hc',!!G.hardcore); updateKitHUD();
           try{ if(G.mp) mpFillSoon(); }catch(e){} // host rebalances fill bots on every deploy — covers mid-match restarts too
           var fv=document.getElementById('fadeVeil'); if(fv){ fv.classList.add('on'); }
           el('startOverlay').style.display='none'; el('startOverlay').classList.remove('lobbyLeaving');
@@ -5702,11 +5715,12 @@
           tracer(fo, fo.clone().add(dd.multiplyScalar(45)), 0xffd9a0);
           sShot(fo.x,fo.z,fo.y,m.w); }
         else if(m.t==='hit'&&m.bot){ // my sim bot took fire — I own its HP (host only)
-          var hb=NET.myBots[m.bot]; if(hb&&!hb.dead){ var kb0=NET.remotes[m.by]; if(!(kb0&&kb0.team===0)) botHurtBot(hb, +m.dmg||20, kb0||{name:m.byName||'Hostile',pos:{x:hb.pos.x,z:hb.pos.z},team:hb.team===0?1:0,id:m.by,_mpS:m.byT}); } }
+          var hb=NET.myBots[m.bot]; if(hb&&!hb.dead){ (hb._atkLog=hb._atkLog||{})[m.by]=performance.now(); var kb0=NET.remotes[m.by]; if(!(kb0&&kb0.team===0)) botHurtBot(hb, +m.dmg||20, kb0||{name:m.byName||'Hostile',pos:{x:hb.pos.x,z:hb.pos.z},team:hb.team===0?1:0,id:m.by,_mpS:m.byT}); } }
         else if(m.t==='hit'){ // a remote human shot me — my client owns my HP
           if(!G.mp||G.state!=='playing'||G.countdown>0||G.prematch>0||G.over) return; // no damage outside a live MP match
           var sb2=NET.remotes[m.by]; if(sb2&&sb2.team===0) return; // teammates can't hurt me — a modified client can send 'hit' anyway
           G.lastAttackerName=m.byName||'Hostile'; G._netKiller=m.by; G._netKillerName=m.byName||null; G._netKillerSide=(sb2&&sb2._pinfo)?sb2._pinfo.team:null; G._netHead=!!m.head; G._netHurtT=performance.now();
+          (G._atkLog=G._atkLog||{})[m.by]=G._netHurtT; // every attacker, not just the latest — the death report carries the assist list
           var fp=(m.pos&&m.pos.length===3)?{x:m.pos[0],y:m.pos[1],z:m.pos[2]}:(sb2?{x:sb2.pos.x,y:sb2.pos.y,z:sb2.pos.z}:null);
           damagePlayer(+m.dmg||20, fp); }
         else if(m.t==='dead'){ var vb=NET.remotes[m.id], kb=NET.remotes[m.by]; NET.deadSeen=(NET.deadSeen||0)+1;
@@ -5720,14 +5734,18 @@
           if(m.dk&&isFinite(_dx)&&isFinite(_dz)) dropMedkitAt(_dx,_dz); // ~1-in-3 corpses drop a kit — roll rides the wire so every client agrees
           if(m.ld&&m.ld.w&&WEAPONS[m.ld.w]&&isFinite(+m.ld.x)&&isFinite(+m.ld.z)) addLoot('weap',+m.ld.x,+m.ld.z,{w:m.ld.w,ammo:+m.ld.ammo|0,res:+m.ld.res|0}); // the bot's gun drop — spec computed once on the host
           if(m.by===NET.id){ G.kills++; G.heat=(G.heat||0)+1; G.streak++; G.bestStreak=Math.max(G.bestStreak,G.streak); G.score+=m.head?150:100;
-            if(G.streak%3===0&&G.mode!=='royale'&&player.kits<2){ player.kits++; feedMsg('<b>STREAK BONUS</b> — +1 MEDKIT'); updateKitHUD(); } // same 3-frag pouch refill as solo
+            onStreak(); // MP frags earn the same streak ladder as solo
             scoreNum.textContent=G.score; killNum.textContent=G.kills+' ELIMINATIONS';
             hitmark.classList.remove('pop','head'); void hitmark.offsetWidth; hitmark.classList.add('pop','kill'); sKill();
             feedMsg((m.head?'<b>HEADSHOT</b> +150':'Elimination <b>+100</b>')+' &nbsp;·&nbsp; '+G.kills+' total');
             if(NET.mode==='duel'){ var _tb6=document.getElementById('teamBlueNum'); if(_tb6) _tb6.textContent=G.kills; if(G.kills>=20) endGame(true); }
             else if(vb&&vb.team===1){ G.teamKills++; var tb=document.getElementById('teamBlueNum'); if(tb) tb.textContent=G.teamKills; if(G.teamKills>=40) endGame(true); } }
           else if(vb&&vb.team===0&&kbt===1){ G.enemyKills++; var tr3=document.getElementById('teamRedNum'); if(tr3) tr3.textContent=G.enemyKills; if(G.enemyKills>=40) endGame(false); } // enemy fragged my teammate — a fall/env death (by=0) scores nobody
-          else if(vb&&vb.team===1&&kbt===0){ G.teamKills++; var tb3=document.getElementById('teamBlueNum'); if(tb3) tb3.textContent=G.teamKills; if(G.teamKills>=40) endGame(true); } } // a teammate fragged an enemy — counts on every client
+          else if(vb&&vb.team===1&&kbt===0){ G.teamKills++; var tb3=document.getElementById('teamBlueNum'); if(tb3) tb3.textContent=G.teamKills; if(G.teamKills>=40) endGame(true); } // a teammate fragged an enemy — counts on every client
+          if(m.by!==NET.id&&kbt===0&&Array.isArray(m.as)){ // my side got the frag — was I on the assist list?
+            var _aMe=m.as.indexOf(NET.id)>=0;
+            if(!_aMe) for(var _amb in NET.myBots){ if(m.as.indexOf(_amb)>=0){ _aMe=true; break; } } // my sim bot chipped in — the assist belongs to its owner
+            if(_aMe){ G.score+=50; G.assists=(G.assists||0)+1; feedMsg('<b>ASSIST</b> on <em>'+vname+'</em> +50'); scoreNum.textContent=G.score; sHit(); } } }
         else if(m.t==='care'){ if(G.state==='playing'&&isFinite(+m.x)&&isFinite(+m.z)) fireCarePack(+m.x,+m.z); } // host's supply-drop broadcast — everyone spawns the same crate
         else if(m.t==='snap'&&m.s){ for(var id in m.s){ var b=NET.remotes[id]; if(!b||!b.np) continue; var s=m.s[id]; if(!s||!s.p) continue;
           b.npT.set(+s.p[0]||0,+s.p[1]||0,+s.p[2]||0); b.npYaw=+s.yaw||0; b.npPitch=+s.pitch||0; if(typeof s.hp==='number') b.hp=s.hp;
@@ -6046,6 +6064,7 @@
       function rankName(l){ return RANKNAMES[Math.min(RANKNAMES.length-1,Math.floor((l-1)/4))]; }
       wireGuarded('weapPick', function(v){ pickWeap=v; refreshPills(); try{ LOBBY_OP.setWeapon(v); }catch(e){} }, WEAP_LVL);
       wirePick('diffPick', function(v){ pickDiff=v; refreshPills(); });
+      var pickHC=false; var _hcb=document.getElementById('hcBtn'); if(_hcb) _hcb.addEventListener('click', function(){ pickHC=!pickHC; _hcb.classList.toggle('on',pickHC); sBeep(pickHC?520:380,0.06,0.05,'square'); }); // self-imposed handicap — halves YOUR hp, strips YOUR map/health HUD; bots halve too in solo
       function markHardened(){ try{ if(localStorage.getItem('LM_HARD_CLEAR')==='1'){ var hb=document.querySelector('#diffPick button[data-v="hardened"]'); if(hb&&hb.textContent.indexOf('★')<0) hb.textContent+=' ★'; } }catch(e){} }
       markHardened(); // star the tier on the picker once you've cleared it
       wirePick('opticPick', function(v){ LO.optic=v; refreshPills(); });
@@ -6726,6 +6745,8 @@
         // Touch sprint: stick pushed almost fully forward = sprint, same as holding Shift
         var touchSprint=stick.active && Math.hypot(stick.dx,stick.dy)>0.92 && fwd>0.3;
         var sprint=((keys['ShiftLeft']||keys['ShiftRight'])||touchSprint) && fwd>0 && !G.ads && !G.crouch; sprintRef.sprint=sprint;
+        if(!sprint&&G._wasSprint) G.sprintOut=0.12; // dropped the run — weapon raises before the next shot can land
+        G._wasSprint=sprint;
         var speed=(G.crouch?2.8:(sprint?8.3:5.2))*(LO.op==='recon'?1.04:1)*(curW().mv||1)*(G.ads?0.62:1); // aiming costs footing — no full-speed strafe-dancing on ADS
         if(sprint && G.tacT>0){ G.tacT-=dt; speed*=1.18; } else if(!sprint) G.tacT=0;
         var sin=Math.sin(player.yaw), cos=Math.cos(player.yaw);
@@ -6863,6 +6884,7 @@
         flash.material.opacity*=Math.pow(0.0001,dt*3);
         flashLight.intensity*=Math.pow(0.0001,dt*3);
         // firing
+        if(G.sprintOut>0) G.sprintOut-=dt;
         if(G.firing && G.respawnT<=0 && G.countdown<=0 && G.meleeT<=0 && G.cookT<=0 && !G.spect) playerShoot(now*1000);
         if(G.mp&&NET.open&&now-(NET.sendT||0)>0.083){ NET.sendT=now;
           NET.send({t:'s',p:[+player.pos.x.toFixed(2),+(player.y||0).toFixed(2),+player.pos.z.toFixed(2)],yaw:+player.yaw.toFixed(3),pitch:+player.pitch.toFixed(2),hp:Math.max(0,player.hp|0)});
@@ -6872,7 +6894,8 @@
                 var _kby=(performance.now()-(_mb._mpKillerT||0)<4000)?(_mb._mpKillerId||0):0;
                 var _kbR=(_kby&&_kby!==NET.id)?NET.remotes[_kby]:null;
                 var _kbS=_kby===NET.id?NET.team:(_kbR?(_kbR._pinfo?_kbR._pinfo.team:(_kbR._mpSide!=null?_kbR._mpSide:null)):(_mb._mpKillerS!=null?_mb._mpKillerS:null)); // killer's server side — keeps the frag scored if its id is already gone from the room
-                NET.send({t:'bdead',id:_bid,by:_kby,byS:_kbS,byN:_kby===NET.id?null:(_kbR?(_kbR.name||null):null),p:[+_mb.pos.x.toFixed(2),+_mb.pos.z.toFixed(2)],dk:!!_mb._kitDrop,ld:_mb._lootDrop||null}); (NET.botIdQ[_mb._mpSide]=NET.botIdQ[_mb._mpSide]||[]).push(_bid); // recycled id revives the remote rig on respawn
+                var _bas=[], _ban=performance.now(); if(_mb._atkLog) for(var _bai in _mb._atkLog){ if(_ban-_mb._atkLog[_bai]<5000&&_bai!==String(_kby)) _bas.push(isNaN(+_bai)?_bai:+_bai); } // bot assists ride the same wire field as player deaths
+                NET.send({t:'bdead',id:_bid,by:_kby,byS:_kbS,byN:_kby===NET.id?null:(_kbR?(_kbR.name||null):null),p:[+_mb.pos.x.toFixed(2),+_mb.pos.z.toFixed(2)],dk:!!_mb._kitDrop,ld:_mb._lootDrop||null,as:_bas.length?_bas:null}); (NET.botIdQ[_mb._mpSide]=NET.botIdQ[_mb._mpSide]||[]).push(_bid); // recycled id revives the remote rig on respawn
                 delete NET.myBots[_bid]; delete NET.remotes[_bid]; mpFillSoon(); } continue; } // fill is the only spawner in MP — the dead slot respawns through it
             _bs=_bs||{}; _bs[_bid]={p:[+_mb.pos.x.toFixed(2),+(_mb.pos.y||0).toFixed(2),+_mb.pos.z.toFixed(2)],yaw:+(_mb.aimYaw||_mb.bodyYaw||0).toFixed(3),pitch:0,hp:Math.max(0,_mb.hp|0)}; }
           if(_bs) NET.send({t:'bs',s:_bs}); }
@@ -7148,7 +7171,7 @@
         TUT.active=false;
         var tc=el('tutCard'); if(tc) tc.style.display='none';
         if(document.exitPointerLock) document.exitPointerLock();
-        G.state='menu'; G.firing=false; document.body.classList.remove('inMatch');
+        G.state='menu'; G.firing=false; document.body.classList.remove('inMatch'); document.body.classList.remove('hc');
         pickDiff=TUT.prevDiff;
         var db=document.querySelector('#diffPick button[data-v="'+TUT.prevDiff+'"]'); if(db) db.click();
         if(!TUT.rewarded){ TUT.rewarded=true; CAREER.xp+=100; try{ renderCareer(); refreshUnlocks(); }catch(e){} }
@@ -7355,6 +7378,7 @@
             window.__testWound=function(hp){ if(G.state!=='playing'||G.respawnT>0||player.hp<=0) return false; player.hp=Math.min(hp||60,player.hp); G.lastHurtT=performance.now(); updateHealthHUD(); return true; }; // deterministic wound for regen probes — bypasses damage guards but stamps lastHurtT like a real hit
             window.__testAdpt=function(){ return {heat:+(G.heat||0).toFixed(3),mul:+adpt().toFixed(3)}; }; // adaptive-difficulty probes — heat should rise on kills, fall on deaths, drift to 0
             window.__testBots=function(on){ G.__botsOff=!!on; }; // freeze all sim AI — stun only covers live bots, respawned fill arrives hot
+            window.__testReset=function(){ G.heat=0; G.streak=0; G.spawnProt=0; G.mkCount=0; G.uavT=0; G.uavUsed=false; G.airReady=false; G.empT=0; G.empUsed=false; G.heliT=0; G.heliUsed=false; }; // zero the adaptive + streak state between probe phases — DPS numbers must not inherit heat
             window.__soldier=function(){ return {gltf:!!SOLDIER.gltf, loading:SOLDIER.loading, clips:Object.keys(SOLDIER.clips).length, parts:!!SOLDIER.parts, gunInfo:SOLDIER.gunInfo?Object.keys(SOLDIER.gunInfo):null, extra:SOL_EXTRA.map(function(d){return {url:d.url.split('/').pop(), gltf:!!d.dst.gltf, needGun:!!d.dst.needGun, h:d.dst._h||0};})}; };
             window.__lookMod=function(ri,ox,oz,aim){ var m=null,b,i;
               if(ri!=null&&SOL_EXTRA[ri]&&SOL_EXTRA[ri].dst.gltf){ for(i=0;i<bots.length;i++){ b=bots[i]; if(!b.dead){ removeBotMesh(b); b.mesh=makeModelBot(SOL_EXTRA[ri].dst); scene.add(b.mesh); b.mesh.position.copy(b.pos); m=b; break; } } }

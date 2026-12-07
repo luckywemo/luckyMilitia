@@ -54,6 +54,7 @@
       #killNum{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;}
       #minimap{position:absolute;top:86px;right:10px;width:118px;height:118px;border-radius:4px;
         border:1px solid var(--line);background:rgba(10,12,10,.66);}
+      body.hc #minimap,body.hc #healthBox{display:none !important;} /* hardcore — stripped HUD */
       #ammoBox{position:absolute;right:12px;bottom:14px;padding:8px 14px;text-align:right;}
       #ammoNum{font-size:44px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1;}
       #ammoNum.low{color:var(--bad);}

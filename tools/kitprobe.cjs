@@ -23,7 +23,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await A.evaluate('document.getElementById("mpDeploy").click()');
   await B.evaluate('document.getElementById("mpDeploy").click()');
   await sleep(9000); // let bots drain + fight a bit
-  const probe = `(function(){var n=__net();return {log:n.log,n:n.n,deadSeen:n.deadSeen||0,remotes:n.remotes.map(function(r){return r.id+':'+r.name+':'+r.team;}),state:__shotInfo().state,drops:__shotInfo().drops};})()`;
+  const probe = `(function(){var n=__net();return {log:n.log,n:n.n,deadSeen:n.deadSeen||0,remotes:n.remotes.map(function(r){return r.id+':'+r.name+':'+r.team+':'+(r.dead?'dead':'');}),state:__shotInfo().state,drops:__shotInfo().drops};})()`;
   const ra = await A.evaluate(probe), rb = await B.evaluate(probe);
   console.log('A', JSON.stringify(ra));
   console.log('B', JSON.stringify(rb));
@@ -33,8 +33,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('drops A/B:', ra.drops, rb.drops, '| deadSeen A/B:', ra.deadSeen, rb.deadSeen);
   // deterministic wire-death check: A (host) kills one of its own branded enemy sim
   // bots — the bdead sweep must carry dk/ld so B spawns the same drops
-  const target = (ra.remotes || []).map(r => r.split(':')).find(r => r[0][0] === 'b' && r[2] === '1');
+  const target = (ra.remotes || []).map(r => r.split(':')).find(r => r[0][0] === 'b' && r[2] === '1' && r[3] !== 'dead');
   if (target) {
+    await A.evaluate('__testBots(1)'); // freeze the sims — a wandering target whiffs every aimed shot and reads as a wire failure
     for (let i = 0; i < 10; i++) { await A.evaluate(`__mpShootAt('${target[0]}')`).catch(() => null); await sleep(300); }
     await sleep(1500);
     const rb2 = await B.evaluate(probe);

@@ -111,7 +111,8 @@ module.exports = function attachMP(server) {
         // host reports a sim bot's death — everyone else marks the rig + scores it
         const b = room.bots.get(m.id);
         if (b && b.host === me.id) bcast(room, { t: 'dead', id: b.id, by: (typeof m.by === 'string' && room.bots.has(m.by)) ? m.by : (+m.by || 0), head: !!m.head, bot: 1, byS: (m.byS === 0 || m.byS === 1) ? m.byS : null, byN: typeof m.byN === 'string' ? m.byN.slice(0, 24) : null, p: Array.isArray(m.p) && m.p.length === 2 ? m.p.map(v => (Number.isFinite(+v) ? +v : 0)) : null, dk: !!m.dk,
-          ld: (m.ld && typeof m.ld.w === 'string') ? { w: m.ld.w.slice(0, 16), x: +m.ld.x || 0, z: +m.ld.z || 0, ammo: +m.ld.ammo | 0, res: +m.ld.res | 0 } : null }, ws);
+          ld: (m.ld && typeof m.ld.w === 'string') ? { w: m.ld.w.slice(0, 16), x: +m.ld.x || 0, z: +m.ld.z || 0, ammo: +m.ld.ammo | 0, res: +m.ld.res | 0 } : null,
+          as: Array.isArray(m.as) ? m.as.slice(0, 8).map(v => (typeof v === 'string' ? v.slice(0, 24) : (+v || 0))) : null }, ws);
       } else if (m.t === 'bs' && m.s && typeof m.s === 'object') {
         // host's per-frame bot states — same shape as 's' but keyed by bot id
         for (const bid in m.s) {
@@ -147,10 +148,14 @@ module.exports = function attachMP(server) {
         // victim self-reports death — everyone marks the rig + killfeed
         console.log('mp: ' + me.name + ' died (by ' + (m.by || 0) + ') in ' + room.key);
         bcast(room, { t: 'dead', id: me.id, by: (typeof m.by === 'string' && room.bots.has(m.by)) ? m.by : (+m.by || 0), head: !!m.head, byS: (m.byS === 0 || m.byS === 1) ? m.byS : null, byN: typeof m.byN === 'string' ? m.byN.slice(0, 24) : null, p: Array.isArray(m.p) && m.p.length === 2 ? m.p.map(v => (Number.isFinite(+v) ? +v : 0)) : null, dk: !!m.dk,
-          ld: (m.ld && typeof m.ld.w === 'string') ? { w: m.ld.w.slice(0, 16), x: +m.ld.x || 0, z: +m.ld.z || 0, ammo: +m.ld.ammo | 0, res: +m.ld.res | 0 } : null }, ws);
+          ld: (m.ld && typeof m.ld.w === 'string') ? { w: m.ld.w.slice(0, 16), x: +m.ld.x || 0, z: +m.ld.z || 0, ammo: +m.ld.ammo | 0, res: +m.ld.res | 0 } : null,
+          as: Array.isArray(m.as) ? m.as.slice(0, 8).map(v => (typeof v === 'string' ? v.slice(0, 24) : (+v || 0))) : null }, ws);
       } else if (m.t === 'care') {
-        // host's supply-drop coords — everyone spawns the same crate
-        bcast(room, { t: 'care', x: +m.x || 0, z: +m.z || 0 }, ws);
+        // host's supply-drop coords — everyone spawns the same crate. Only the room's
+        // lowest player id (the same authority that owns sim bots) may fire it —
+        // a tampered client can't rain crates
+        let host = Infinity; room.players.forEach(p => { if (p.id < host) host = p.id; });
+        if (me.id === host) bcast(room, { t: 'care', x: +m.x || 0, z: +m.z || 0 }, ws);
       }
       } catch (e) { /* one bad frame must never kill the process */ }
     });

@@ -67,9 +67,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('B', JSON.stringify(sb));
   if (!sa || !sb) { console.log('FAIL: not in MP match'); await browser.close(); process.exit(1); }
 
-  // fill bots can chain-frag the subjects mid-probe — freeze the host's sim AI
-  // (stun doesn't cover bots that respawn mid-window) and protect both subjects
+  // fill bots can chain-frag the subjects mid-probe — freeze the sim AI on BOTH
+  // clients (whichever is host this run) and protect both subjects
   await A.evaluate('__testBots(1)').catch(() => {});
+  await B.evaluate('__testBots(1)').catch(() => {});
   await A.evaluate('__testProt(90)').catch(() => {});
   await B.evaluate('__testProt(90)').catch(() => {});
 
@@ -102,8 +103,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await B.evaluate('__testProt(0)'); // B must be killable for the shoot/death/revive phase
   await B.evaluate('__testGod(0)');
   await A.evaluate('__testStun(60)').catch(() => {}); // host's fill bots would frag B mid-check — hold their fire
+  await B.evaluate('__testStun(60)').catch(() => {});
   await B.evaluate('__testTp(0,8,0)'); await sleep(1600); // open ground, let the snap land
   const hpB0 = await B.evaluate('__shotInfo().hp');
+  const d0 = await A.evaluate('__net().deadSeen||0').catch(() => 0), rv0 = await A.evaluate('__net().revived||0').catch(() => 0); // baselines — a warmup frag already bumped the counters
   if (bIdOnA) {
     for (let i = 0; i < 8; i++) {
       const r = await A.evaluate('__mpShootAt(' + bIdOnA + ')');
@@ -112,14 +115,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (bHp !== null && bHp < hpB0) hitOk = true;
       if (bHp !== null && bHp <= 0) { deadOk = true; break; }
       const dn = await A.evaluate('__net().deadSeen||0').catch(() => 0); // authoritative — eval round-trips routinely miss the hp=0 frame before respawn
-      if (dn > 0) { hitOk = true; deadOk = true; break; }
+      if (dn > d0) { hitOk = true; deadOk = true; break; }
       await sleep(350);
     }
     // dead broadcast must land on A — poll the deadSeen counter + NET.lastFeed (DOM feed items expire in 3.6s, evaluate round-trips are seconds under SwiftShader stalls)
     const t1 = Date.now();
     while (Date.now() - t1 < 16000) {
-      const n2 = await A.evaluate('(__testStun(60),__net())');
-      if ((n2.deadSeen || 0) > 0) { rigDeadOk = true; feedOk = /You ▸ AR ▸/.test(n2.lastFeed || ''); break; }
+      const n2 = await A.evaluate('(__testStun(60),__net())'), _s2 = await B.evaluate('__testStun(60)').catch(() => null);
+      if ((n2.deadSeen || 0) > d0) { rigDeadOk = true; feedOk = /You ▸ AR ▸/.test(n2.lastFeed || ''); break; }
       await sleep(400);
     }
     const n2 = await A.evaluate('__net()');
@@ -129,8 +132,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // B respawns (respawnT ~1.6s) → snap hp>0 → A's rig revives (revived counter is deterministic)
     const t2 = Date.now();
     while (Date.now() - t2 < 16000) {
-      const n3 = await A.evaluate('(__testStun(60),__net())');
-      if ((n3.revived || 0) > 0) { reviveOk = true; break; }
+      const n3 = await A.evaluate('(__testStun(60),__net())'), _s3 = await B.evaluate('__testStun(60)').catch(() => null);
+      if ((n3.revived || 0) > rv0) { reviveOk = true; break; }
       await sleep(400);
     }
     const n3 = await A.evaluate('__net()');
