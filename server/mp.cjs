@@ -9,8 +9,8 @@ module.exports = function attachMP(server) {
   const rooms = new Map(); // key -> { key, map, phase, players: Map<id, player> }
   let seq = 1;
   const MAXP = 10;
-  const MODE_CAP = { tdm: MAXP, duel: 2 };   // duel is a 1v1 room — a third player gets their own
-  const SIDE_CAP = { tdm: 6, duel: 1 };      // team-pick honor limit per side
+  const MODE_CAP = { tdm: MAXP, duel: 2, coop: 6 };   // duel is a 1v1 room — a third player gets their own
+  const SIDE_CAP = { tdm: 6, duel: 1, coop: 6 };      // team-pick honor limit per side
 
   function pickRoom(map, mode) {
     const base = (mode || 'tdm') + '.' + map;
@@ -51,14 +51,14 @@ module.exports = function attachMP(server) {
       if (!m || typeof m !== 'object') return; // 'null'/42/'"x"' parse fine — m.t below would throw and kill the process
       if (!me) {
         if (m.t !== 'join') return;
-        const mode = m.mode === 'duel' ? 'duel' : 'tdm';
+        const mode = m.mode === 'duel' ? 'duel' : (m.mode === 'coop' ? 'coop' : 'tdm');
         room = pickRoom(String(m.map || 'yard').slice(0, 24), mode);
         const sideCap = SIDE_CAP[room.mode] || MAXP;
         let t0 = 0; room.players.forEach(p => { if (p.team === 0) t0++; });
         const t1 = room.players.size - t0;
         const want = (m.team === 0 || m.team === 1) ? m.team : -1;
         // honor the player's team pick when there's room on that side, else auto-balance
-        let team = want === 0 && t0 < sideCap ? 0 : want === 1 && t1 < sideCap ? 1 : (t0 <= t1 ? 0 : 1);
+        let team = room.mode === 'coop' ? 0 : want === 0 && t0 < sideCap ? 0 : want === 1 && t1 < sideCap ? 1 : (t0 <= t1 ? 0 : 1); // coop: everyone on the squad side
         me = {
           id: seq++, ws,
           // names render inside innerHTML killfeed/feed strings on every client — strip markup chars at the door
@@ -83,7 +83,7 @@ module.exports = function attachMP(server) {
       } else if (m.t === 'team') {
         // lobby-phase team switching — honor it if the target side has a free slot
         const want = +m.team;
-        if (room.phase !== 'live' && (want === 0 || want === 1)) {
+        if (room.phase !== 'live' && room.mode !== 'coop' && (want === 0 || want === 1)) {
           let c = 0; room.players.forEach(p => { if (p.id !== me.id && p.team === want) c++; });
           if (c < (SIDE_CAP[room.mode] || MAXP)) { me.team = want; bcast(room, { t: 'team', id: me.id, team: want }); }
         }
@@ -97,7 +97,7 @@ module.exports = function attachMP(server) {
       } else if (m.t === 'botadd' && m.b && typeof m.b.id === 'string') {
         // host declares a sim bot — capped, sanitized, announced to everyone else
         const id = m.b.id.slice(0, 24);
-        if (room.bots.size < 12 && m.b.id.length <= 24) {
+        if (room.bots.size < (room.mode === 'coop' ? 18 : 12) && m.b.id.length <= 24) {
           const ex = room.bots.get(id);
           if (ex && ex.host !== me.id) return; // don't let another player hijack a live bot id
           const team = m.b.team === 1 ? 1 : 0;
@@ -156,6 +156,10 @@ module.exports = function attachMP(server) {
         // a tampered client can't rain crates
         let host = Infinity; room.players.forEach(p => { if (p.id < host) host = p.id; });
         if (me.id === host) bcast(room, { t: 'care', x: +m.x || 0, z: +m.z || 0 }, ws);
+      } else if (m.t === 'wave') {
+        // host's co-op wave tick + squad wipe — everyone else mirrors the state
+        let host = Infinity; room.players.forEach(p => { if (p.id < host) host = p.id; });
+        if (me.id === host) bcast(room, { t: 'wave', n: +m.n | 0, lost: !!m.lost }, ws);
       }
       } catch (e) { /* one bad frame must never kill the process */ }
     });

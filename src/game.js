@@ -3021,7 +3021,7 @@
       var BT={x:0,z:0,y:0}, botSeq=0;
       function teamMode(){ return G.mode==='tdm'||G.mode==='dom'||G.mode==='hardpoint'||G.mode==='kc'||G.mode==='ctf'||G.mode==='infected'; }
       function ffaLike(){ return G.mode==='ffa'||G.mode==='gungame'||G.mode==='royale'; }
-      function botsFight(){ return teamMode()||ffaLike(); }
+      function botsFight(){ return teamMode()||ffaLike()||(G.mp&&NET.mode==='coop'); } // co-op: the horde hunts remote squadmates too, not just the host
       // what a bot works toward when it has nobody to shoot: flags, the hill, or the zone centre
       function botObjective(b){
         if(G.mode==='dom'){ var mine=b.team===0?'b':'r', best=null, bd=1e9; DOM_POINTS.forEach(function(pt){ if(pt.owner===mine) return; var d=Math.hypot(pt.x-b.pos.x,pt.z-b.pos.z)+(b.role*20*((pt.id.charCodeAt(0)+b.team)%3)); if(d<bd){ bd=d; best=pt; } }); return best; }
@@ -3053,7 +3053,9 @@
         if(v.np&&G.mp&&NET.open){ NET.send({t:'hit',id:v.id,bot:(k&&k._mpId)||0,dmg:Math.round(dmg),head:0}); return; } // host bot's round lands on a remote human — their client owns the HP
         if(k){ v._mpKillerId=k.np?k.id:(k._mpId||(k.id!=null?k.id:(k.team===0?NET.id:0))); // remember who did it — the death sweep needs wire ids; a friendly non-rig killer is the host's own killstreak
           v._mpKillerS=k.np?(k._pinfo?k._pinfo.team:null):(k._mpSide!=null?k._mpSide:(k._mpS!=null?k._mpS:(k.team!=null?(k.team===0?NET.team:1-NET.team):null))); v._mpKillerT=performance.now(); }
-        v.hp-=dmg; v.hitFlash=0.12; v.lastHit={x:k.pos.x,z:k.pos.z,head:Math.random()<0.15,boom:false}; if(v.hp<=0) botKilledBy(v,k); }
+        v.hp-=dmg; v.hitFlash=0.12; v.lastHit={x:k.pos.x,z:k.pos.z,head:Math.random()<0.15,boom:false};
+        if(k.np&&!v.dead&&(v.tgt===player||!v.tgt)&&Math.random()<0.65){ v.tgt=k; v.tgtT=0.9; } // a remote squadmate's rounds pull aggro — don't just keep hunting the host
+        if(v.hp<=0) botKilledBy(v,k); }
       function botKilledBy(v,k){
         v.dead=true; v.fallT=0.55; var mk=v.mesh.userData.mark; if(mk) mk.visible=false;
         // assist: an ally finished a bot you meaningfully damaged within the last 10s
@@ -3079,6 +3081,7 @@
         if(G.mode==='kc') dropTag(v.pos.x,v.pos.z,v.team===0);
         else if(G.mode==='tdm'){ if(k.team===0) G.teamKills++; else G.enemyKills++; if(G.teamKills>=40){ endGame(true); return; } if(G.enemyKills>=40){ endGame(false); return; } }
         else if(G.mode==='ffa'){ k.kills=(k.kills||0)+1; G.enemyKills=Math.max(G.enemyKills,k.kills); updateObjHUD(); if(G.enemyKills>=30){ endGame(false); return; } }
+        if(G.mode==='waves') checkWave(); // guest frags arrive through botHurtBot — without this the wave stalls when a remote player lands the last kill
         if(!G.mp){ var tm=v.team, _midK=G.matchId; setTimeout(function(){ if(G.state==='playing'&&G.matchId===_midK) spawnBot(Math.max(1,G.wave), teamMode()?tm:undefined); }, 2500); } // MP: fill respawns through mpBotFill so side counts can't drift
       }
       var _thB=-1,_thR=-1;
@@ -3279,6 +3282,7 @@
         return b.fallT<=-4.6;
       }
       function spawnBot(wave, team){
+        if(G.mp&&!mpIsHost()) return; // guests never sim — every MP bot lives on the host's client and arrives as a rig
         if(team===undefined) team=ffaLike()? 100+(++botSeq) : 1;
         var sp=null, best=-1, pool=spawnPoints;
         if(teamMode()){ pool=spawnPoints.filter(function(q){ return team===0? q.z>0 : q.z<0; }); sp=pool[(Math.random()*pool.length)|0]; }
@@ -3934,6 +3938,7 @@
             else if(!G.gulagUsed && aliveBots()>=2){ G.gulagUsed=true; gulagStart(); }
             else startSpectate();
           }
+          else if(G.mode==='waves'&&NET.mode==='coop'){ startSpectate(); } // co-op permadeath — watch the squad; the horde keeps fighting under the host
           else if(G.mode==='waves'||G.mode==='infected'||G.mode==='ops'){ endGame(false); }
           else { if(_dkDrop) dropMedkitAt(player.pos.x,player.pos.z); if(G.mode==='kc') dropTag(player.pos.x,player.pos.z,true); else if(G.mode==='ffa'){ var la=G.lastAttackerBot; if(la){ la.kills=(la.kills||0)+1; G.enemyKills=Math.max(G.enemyKills,la.kills); } } else if(G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf'){ if(!_envD) G.enemyKills++; } var tr2=document.getElementById('teamRedNum'); if(tr2) tr2.textContent=G.enemyKills; killfeed('<em>'+G.lastAttackerName+'</em> <b>▸ AR ▸</b> You'); if((G.mode==='tdm' && G.enemyKills>=(G.mp&&NET.mode==='duel'?20:40)) || (G.mode==='duel' && G.enemyKills>=10) || (G.mode==='ffa' && G.enemyKills>=30)){ endGame(false); } else { centerMessage('ELIMINATED — RESPAWNING',1400); G.respawnT=1.6; showDeath(); } }
         }
@@ -4935,6 +4940,7 @@
       function startSpectate(){
         G.spect=true; G.respawnT=1e9;
         var alive=bots.filter(function(b){return !b.dead;});
+        if(G.mp&&!alive.length){ for(var _sk in NET.remotes){ var _sr=NET.remotes[_sk]; if(!_sr.dead) alive.push(_sr); } } // coop guests hold rigs, not sims
         G.spectBot=alive[(Math.random()*alive.length)|0]||null;
         feedMsg('You placed <b>#'+(alive.length+1)+'</b> — watching the rest of the drop');
         centerMessage('YOU WENT DOWN — SPECTATING',1700);
@@ -4942,7 +4948,9 @@
         if(G.mode==='royale'&&alive.length<=1) setTimeout(function(){ if(G.state==='playing'&&G.spect) endGame(false); },1600); // sole survivor decided — don't idle until the clock
       }
       function spectCam(){
-        if(!G.spectBot||G.spectBot.dead){ var al=bots.filter(function(b){return !b.dead;}); G.spectBot=al[(Math.random()*al.length)|0]||null; spectTag(true,G.spectBot?G.spectBot.name:''); }
+        if(!G.spectBot||G.spectBot.dead){ var al=bots.filter(function(b){return !b.dead;});
+          if(G.mp&&!al.length){ for(var _sk2 in NET.remotes){ var _sr2=NET.remotes[_sk2]; if(!_sr2.dead) al.push(_sr2); } }
+          G.spectBot=al[(Math.random()*al.length)|0]||null; spectTag(true,G.spectBot?G.spectBot.name:''); }
         var sb=G.spectBot;
         if(sb){ var yw=sb.bodyYaw||0;
           camera.position.set(sb.pos.x-Math.sin(yw)*3.4,2.5,sb.pos.z-Math.cos(yw)*3.4);
@@ -4950,13 +4958,14 @@
       }
 
       /* ================= Waves ================= */
-      function aliveBots(){ var n=0; for(var i=0;i<bots.length;i++) if(!bots[i].dead) n++; return n; }
+      function aliveBots(){ var n=0; for(var i=0;i<bots.length;i++) if(!bots[i].dead&&!bots[i].np) n++; return n; } // np rigs are views of other clients' fighters — the wave ledger only counts local sims
       function startWave(n){
         G.wave=n; waveLbl.textContent=(G.mode==='waves'?'WAVES' : G.mode==='dom'?'DOMINATION':'TEAM DEATHMATCH')+' · WAVE '+n; G.nades=((LO.nade==='mix'||LO.nade==='smk')?1:2);
         if(LO.nade==='mix'){ G.stuns=2; } if(LO.nade==='smk'){ G.smokes=2; }
         if(LO.nade==='mix'||LO.nade==='smk'){ var _sn3=document.getElementById('stunNum'); if(_sn3) _sn3.textContent='2'; var _sb3=document.getElementById('stunBox'); if(_sb3) _sb3.style.display='block'; } var _nn=document.getElementById('nadeNum'); if(_nn) _nn.textContent=G.nades;
         var count=Math.min(3+n, 9);
         spawnLater(n,undefined,count);
+        if(G.mp&&NET.mode==='coop'&&NET.open) NET.send({t:'wave',n:n}); // guests mirror the wave banner from the wire
         centerMessage('WAVE '+n, 1300); sWave();
         feedMsg('Wave <b>'+n+'</b> — '+count+' hostiles inbound');
       }
@@ -5147,7 +5156,7 @@
               // shotgun melts up close and fades fast, SMG weak at distance
               var _bwm={sniper:2.1,shotgun:1.55,m4:1,smg:0.85}[b.w]||1;
               var _bwd=dmgFalloff(WEAPONS[b.w]||WEAPONS.m4,dist)*_bwm;
-              if(b.tgt!==player){ if(!(G.mode==='royale'&&G.dropping) && Math.random()<Math.min(G.mode==='royale'?0.32:0.6,Math.max(0.1,(0.45-dist*0.006)*df2.acc))) botHurtBot(b.tgt,(12+Math.random()*8)*_bwd*(G.mode==='royale'?0.45:1),b); }
+              if(b.tgt!==player){ if(!(G.mode==='royale'&&G.dropping) && Math.random()<Math.min(G.mode==='royale'?0.32:0.6,Math.max(0.1,(0.45-dist*0.006)*df2.acc))) botHurtBot(b.tgt,(12+Math.random()*8+G.wave*0.4)*_bwd*(G.mode==='royale'?0.45:1),b); } // co-op: wave scaling applies to remote squadmates too — same horde, same teeth
               else if(Math.random()<Math.min(0.75,Math.max(0.08,pHit)) && _bwd>0.05){ _hurt=true; G.lastAttackerName=b.name||'Hostile'; G.lastAttackerBot=b; G.lastAttackT=performance.now(); if(G.mp&&b._mpId!=null)(G._atkLog=G._atkLog||{})[b._mpId]=G.lastAttackT; damagePlayer((14+Math.random()*8+G.wave*0.4)*df2.dmg*_bwd*adpt(), b.pos); }
               // near-miss crack — the shot line snaps past the player's head (crossfire included)
               if(!_hurt && G.respawnT<=0 && performance.now()-(G.whizT||0)>140){
@@ -5640,7 +5649,7 @@
       /* ============ Multiplayer (P1) — WebSocket rooms: remote humans render as np rigs ============ */
       var NET={ws:null,open:false,id:null,team:0,wantMp:false,sendT:0,remotes:{},roster:[],inRoom:false,roomMap:null,joinSeq:0,ready:false,serverV:0,mode:'tdm',prefMode:'tdm',prefTeam:-1,
         myBots:{},botSeq:0,botIdQ:{0:[],1:[]},roomBots:[],fillT:0,pendingFill:[0,0]};
-      try{ NET.prefMode=localStorage.getItem('lm_mpMode')==='duel'?'duel':'tdm'; NET.prefTeam=localStorage.getItem('lm_mpTeam')==='0'?0:(localStorage.getItem('lm_mpTeam')==='1'?1:-1); }catch(e){}
+      try{ var _pm=localStorage.getItem('lm_mpMode'); NET.prefMode=(_pm==='duel'||_pm==='coop')?_pm:'tdm'; NET.prefTeam=localStorage.getItem('lm_mpTeam')==='0'?0:(localStorage.getItem('lm_mpTeam')==='1'?1:-1); }catch(e){}
       function wsURL(){ // LM_WS only applies on public hosts — localhost/LAN always keep their own relay so dev + home play hit the local server
         var local=/^(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|.*\.local$)/.test(location.hostname);
         if(window.LM_WS && !local) return window.LM_WS;
@@ -5684,7 +5693,7 @@
         NET.myBots={}; NET.botIdQ={0:[],1:[]}; NET.roomBots=[]; NET.pendingFill=[0,0]; }
       function netMsg(m){
         NET.log=(NET.log||[]); NET.log.push(m.t); if(NET.log.length>30) NET.log.shift();
-        if(m.t==='welcome'){ for(var _w in NET.remotes) netDrop(_w); NET.id=m.id; NET.team=m.team; NET.ready=false; NET.serverV=+m.v||0; NET.mode=m.mode==='duel'?'duel':'tdm'; mpCardState('FIND A ROOM');
+        if(m.t==='welcome'){ for(var _w in NET.remotes) netDrop(_w); NET.id=m.id; NET.team=m.team; NET.ready=false; NET.serverV=+m.v||0; NET.mode=(m.mode==='duel'||m.mode==='coop')?m.mode:'tdm'; mpCardState('FIND A ROOM');
           NET.myBots={}; NET.botIdQ={0:[],1:[]}; NET.roomBots=(m.bots||[]).slice(); // late joiners inherit the room's fill bots
           pickMode='tdm'; pickDiff='regular'; pickMap=m.map||pickMap; NET.roomMap=m.map||'yard';
           NET.roster=(m.players||[]).slice(); mpRoomShow(); return; }
@@ -5715,7 +5724,9 @@
           tracer(fo, fo.clone().add(dd.multiplyScalar(45)), 0xffd9a0);
           sShot(fo.x,fo.z,fo.y,m.w); }
         else if(m.t==='hit'&&m.bot){ // my sim bot took fire — I own its HP (host only)
-          var hb=NET.myBots[m.bot]; if(hb&&!hb.dead){ (hb._atkLog=hb._atkLog||{})[m.by]=performance.now(); var kb0=NET.remotes[m.by]; if(!(kb0&&kb0.team===0)) botHurtBot(hb, +m.dmg||20, kb0||{name:m.byName||'Hostile',pos:{x:hb.pos.x,z:hb.pos.z},team:hb.team===0?1:0,id:m.by,_mpS:m.byT}); } }
+          var hb=NET.myBots[m.bot]; if(hb&&!hb.dead){ (hb._atkLog=hb._atkLog||{})[m.by]=performance.now(); var kb0=NET.remotes[m.by];
+            var _kS=kb0?(kb0._pinfo?kb0._pinfo.team:(kb0._mpSide!=null?kb0._mpSide:null)):null; // shooter's server side — local team numbers lie in co-op (everyone is team 0)
+            if(!(_kS!==null&&_kS===hb._mpSide)) botHurtBot(hb, +m.dmg||20, kb0||{name:m.byName||'Hostile',pos:{x:hb.pos.x,z:hb.pos.z},team:hb.team===0?1:0,id:m.by,_mpS:m.byT}); } }
         else if(m.t==='hit'){ // a remote human shot me — my client owns my HP
           if(!G.mp||G.state!=='playing'||G.countdown>0||G.prematch>0||G.over) return; // no damage outside a live MP match
           var sb2=NET.remotes[m.by]; if(sb2&&sb2.team===0) return; // teammates can't hurt me — a modified client can send 'hit' anyway
@@ -5739,14 +5750,19 @@
             hitmark.classList.remove('pop','head'); void hitmark.offsetWidth; hitmark.classList.add('pop','kill'); sKill();
             feedMsg((m.head?'<b>HEADSHOT</b> +150':'Elimination <b>+100</b>')+' &nbsp;·&nbsp; '+G.kills+' total');
             if(NET.mode==='duel'){ var _tb6=document.getElementById('teamBlueNum'); if(_tb6) _tb6.textContent=G.kills; if(G.kills>=20) endGame(true); }
-            else if(vb&&vb.team===1){ G.teamKills++; var tb=document.getElementById('teamBlueNum'); if(tb) tb.textContent=G.teamKills; if(G.teamKills>=40) endGame(true); } }
-          else if(vb&&vb.team===0&&kbt===1){ G.enemyKills++; var tr3=document.getElementById('teamRedNum'); if(tr3) tr3.textContent=G.enemyKills; if(G.enemyKills>=40) endGame(false); } // enemy fragged my teammate — a fall/env death (by=0) scores nobody
-          else if(vb&&vb.team===1&&kbt===0){ G.teamKills++; var tb3=document.getElementById('teamBlueNum'); if(tb3) tb3.textContent=G.teamKills; if(G.teamKills>=40) endGame(true); } // a teammate fragged an enemy — counts on every client
+            else if(vb&&vb.team===1){ G.teamKills++; var tb=document.getElementById('teamBlueNum'); if(tb) tb.textContent=G.teamKills; if(G.teamKills>=40&&NET.mode!=='coop') endGame(true); } } // co-op's win is the clock, not a kill cap — the horde counter is flavor
+          else if(vb&&vb.team===0&&kbt===1){ G.enemyKills++; var tr3=document.getElementById('teamRedNum'); if(tr3) tr3.textContent=G.enemyKills; if(G.enemyKills>=40&&NET.mode!=='coop') endGame(false); } // enemy fragged my teammate — a fall/env death (by=0) scores nobody
+          else if(vb&&vb.team===1&&kbt===0){ G.teamKills++; var tb3=document.getElementById('teamBlueNum'); if(tb3) tb3.textContent=G.teamKills; if(G.teamKills>=40&&NET.mode!=='coop') endGame(true); } // a teammate fragged an enemy — counts on every client
           if(m.by!==NET.id&&kbt===0&&Array.isArray(m.as)){ // my side got the frag — was I on the assist list?
             var _aMe=m.as.indexOf(NET.id)>=0;
             if(!_aMe) for(var _amb in NET.myBots){ if(m.as.indexOf(_amb)>=0){ _aMe=true; break; } } // my sim bot chipped in — the assist belongs to its owner
             if(_aMe){ G.score+=50; G.assists=(G.assists||0)+1; feedMsg('<b>ASSIST</b> on <em>'+vname+'</em> +50'); scoreNum.textContent=G.score; sHit(); } } }
         else if(m.t==='care'){ if(G.state==='playing'&&isFinite(+m.x)&&isFinite(+m.z)) fireCarePack(+m.x,+m.z); } // host's supply-drop broadcast — everyone spawns the same crate
+        else if(m.t==='wave'){ if(m.lost){ if(G.state==='playing') endGame(false); } // squad wiped — host called it
+          else if(G.state==='playing'&&G.mode==='waves'){ G.wave=+m.n||G.wave; waveLbl.textContent='WAVES · WAVE '+G.wave;
+            G.nades=((LO.nade==='mix'||LO.nade==='smk')?1:2); if(LO.nade==='mix'){ G.stuns=2; } if(LO.nade==='smk'){ G.smokes=2; } // guests get the same per-wave resupply the host's startWave grants
+            var _nn2=document.getElementById('nadeNum'); if(_nn2) _nn2.textContent=G.nades; var _sn4=document.getElementById('stunNum'); if(_sn4&&(LO.nade==='mix'||LO.nade==='smk')) _sn4.textContent='2';
+            centerMessage('WAVE '+G.wave,1300); sWave(); feedMsg('Wave <b>'+G.wave+'</b> — hostiles inbound'); } }
         else if(m.t==='snap'&&m.s){ for(var id in m.s){ var b=NET.remotes[id]; if(!b||!b.np) continue; var s=m.s[id]; if(!s||!s.p) continue;
           b.npT.set(+s.p[0]||0,+s.p[1]||0,+s.p[2]||0); b.npYaw=+s.yaw||0; b.npPitch=+s.pitch||0; if(typeof s.hp==='number') b.hp=s.hp;
           if(b.dead&&s.hp>0) netRevive(b); } } // host's own sim bots share the remotes map — snap skips their local AI bodies
@@ -5796,10 +5812,13 @@
         var modeL=NET.mode==='duel'?'1V1 DUEL · FIRST TO 20':'TEAM DEATHMATCH';
         var sub=el('mpRoomSub'); if(sub) sub.textContent=mapL+' · '+modeL+' · '+NET.roster.length+' FIGHTER'+(NET.roster.length===1?'':'S')
           +(NET.roster.length<2?' — WAITING FOR PLAYERS':' · '+nR+'/'+NET.roster.length+' READY'+(NET.ready&&nR<NET.roster.length?' — WAITING':''));
-        var mt=el('mpModeTdm'), md=el('mpModeDuel'), tb=el('mpTeamBlue'), tr=el('mpTeamRed');
-        if(mt) mt.classList.toggle('on', NET.mode==='tdm'); if(md) md.classList.toggle('on', NET.mode==='duel');
+        var mt=el('mpModeTdm'), md=el('mpModeDuel'), mc=el('mpModeCoop'), tb=el('mpTeamBlue'), tr=el('mpTeamRed');
+        if(mt) mt.classList.toggle('on', NET.mode==='tdm'); if(md) md.classList.toggle('on', NET.mode==='duel'); if(mc) mc.classList.toggle('on', NET.mode==='coop');
         if(tb) tb.classList.toggle('on', NET.team===0); if(tr) tr.classList.toggle('on', NET.team===1);
-        var trow=el('mpTeamRow'); if(trow) trow.style.display=NET.mode==='duel'?'none':'grid'; // 1v1 has no side to pick
+        var trow=el('mpTeamRow'); if(trow) trow.style.display=NET.mode==='tdm'?'grid':'none'; // duel & co-op have no side to pick
+        var _bh=document.querySelector('.rosterTeam.blue .rtHead'), _rh=document.querySelector('.rosterTeam.red .rtHead');
+        if(_bh) _bh.textContent=NET.mode==='coop'?'■ SQUAD':'■ BLUE TEAM';
+        if(_rh) _rh.textContent=NET.mode==='coop'?'■ THE HORDE':'■ RED TEAM';
         var db=el('mpDeploy'); if(db) db.textContent=NET.serverV<2?'DEPLOY':(NET.ready?'READY ✓ — TAP TO STAND DOWN':'DEPLOY');
         var blue=el('mpBlue'), red=el('mpRed'); if(!blue||!red) return; blue.innerHTML=''; red.innerHTML='';
         NET.roster.forEach(function(p){ var d=document.createElement('div'); d.className='rp'+(p.id===NET.id?' you':'');
@@ -5816,17 +5835,19 @@
       function mpStartNow(){ // actual drop — fires when the relay says everyone is ready (or instantly on old relays)
         if(!NET.inRoom) return;
         NET.ready=false; NET.inRoom=false; var r=el('mpRoom'); if(r) r.style.display='none';
-        pickMode='tdm'; pickDiff='regular'; pickMap=NET.roomMap||pickMap;
+        pickMode=NET.mode==='coop'?'waves':'tdm'; pickDiff='regular'; pickMap=NET.roomMap||pickMap;
         var _bs=document.querySelector('#teamBlue small'), _rs=document.querySelector('#teamRed small'); // duel HUD: it's you vs them, not squad vs squad
-        if(_bs) _bs.textContent=NET.mode==='duel'?'YOU':'YOUR TEAM';
-        if(_rs) _rs.textContent=NET.mode==='duel'?'OPPONENT':'ENEMY';
-        G.mp=true; try{ tryLandscapeLock(); }catch(e){} startGame();
+        if(_bs) _bs.textContent=NET.mode==='duel'?'YOU':(NET.mode==='coop'?'SQUAD':'YOUR TEAM');
+        if(_rs) _rs.textContent=NET.mode==='duel'?'OPPONENT':(NET.mode==='coop'?'THE HORDE':'ENEMY');
+        G.mp=true; try{ tryLandscapeLock(); }catch(e){}
+        if(G.state==='playing') G.state='over'; // a live match (the #shot harness autodeploys one) must yield to the room deploy — startGame re-entry-guards on 'playing'
+        startGame();
         NET.roster.forEach(function(p){ if(p.id!==NET.id&&!NET.remotes[p.id]) spawnNetBot(p); });
         (NET.roomBots||[]).forEach(function(p){ if(!NET.remotes[p.id]) spawnNetBot(p); }); NET.roomBots=[]; // mid-match joiner: the room's fill bots
         mpFillSoon(); } // host fills empty side slots with sim bots once the field settles
       function mpLeaveRoom(){ netLeave(); mpCardState('FIND A ROOM'); }
       function mpPickMode(mode){ // switching mode = different room key on the relay — rejoin into it
-        if(mode!=='duel'&&mode!=='tdm') return; NET.prefMode=mode; try{ localStorage.setItem('lm_mpMode',mode); }catch(e){}
+        if(mode!=='duel'&&mode!=='tdm'&&mode!=='coop') return; NET.prefMode=mode; try{ localStorage.setItem('lm_mpMode',mode); }catch(e){}
         if(NET.open&&NET.inRoom){ netLeave(); mpCardState('CONNECTING…'); setTimeout(netJoin,250); }
         else mpRoomRender(); }
       function mpPickTeam(t){ if(t!==0&&t!==1) return; NET.prefTeam=t; try{ localStorage.setItem('lm_mpTeam',String(t)); }catch(e){}
@@ -5840,9 +5861,10 @@
       function mpOnBotSpawned(b){ // spawnBot hook — brand a locally-simmed bot with its wire identity
         if(!G.mp||!NET.open||!mpIsHost()||!b||b._mpId||b.np||b.dead) return;
         var side=b.team===0?NET.team:(1-NET.team); // bot local team -> server side
-        if(NET.pendingFill[side]<=0){ // the fill slot was canceled (a human took it) — retire the surplus spawn before it fights
+        if(NET.mode==='coop'){ side=1; } // coop: every sim bot fights for the horde — waves own the spawn ledger, no fill bookkeeping
+        else { if(NET.pendingFill[side]<=0){ // the fill slot was canceled (a human took it) — retire the surplus spawn before it fights
           var _si=bots.indexOf(b); if(_si>-1) bots.splice(_si,1); removeBotMesh(b); return; }
-        NET.pendingFill[side]--;
+          NET.pendingFill[side]--; }
         var q=NET.botIdQ[side]||(NET.botIdQ[side]=[]);
         var id=q.length?q.shift():('b'+NET.id+'x'+(NET.botSeq++)); // dead bots recycle their id — the remote rig revives in place
         b._mpId=id; b._mpSide=side; NET.myBots[id]=b; NET.remotes[id]=b; // remotes lets 'dead' resolve kills BY this bot
@@ -6693,8 +6715,18 @@
             G.overtime=true; G.time=25; centerMessage('OVERTIME — SUDDEN DEATH',2200); sBeep(660,0.2,0.12,'sawtooth'); sRadio('warn'); feedMsg('<b>OVERTIME</b> — next score wins');
           } else { G.time=0; endGame(G.mode==='waves' ? true : G.mode==='royale' ? (G.spect?false:aliveBots()===0) : G.mode==='infected' ? true : G.mode==='duel' ? G.kills>G.enemyKills : G.mode==='hardpoint' ? G.hpPoints>(G.hpRed||0) : G.mode==='gungame' ? G.kills>=6 : (G.teamKills>=G.enemyKills)); return; }
         }
-        // waves
+        // waves — self-healing progression: if the kill-path trigger was missed (host migration,
+        // env deaths), an empty field with no queued spawns still rolls the next wave. Guests in
+        // co-op never run this — they mirror the host's 'wave' broadcast
+        if(G.mode==='waves'&&G.betweenT<=0&&!spawnQ.length&&aliveBots()===0&&(!G.mp||NET.mode!=='coop'||mpIsHost())) checkWave();
         if(G.betweenT>0){ G.betweenT-=dt; if(G.betweenT<=0) startWave(G.wave+1); }
+        // co-op squad wipe — the host watches the wire rigs; when every human is down the room loses together
+        if(NET.mode==='coop'&&G.mp&&mpIsHost()&&player.hp<=0){
+          G._wipeT=(G._wipeT||0)-dt;
+          if(G._wipeT<=0){ G._wipeT=1;
+            var _allGone=true;
+            for(var _wi=0;_wi<NET.roster.length;_wi++){ var _wp=NET.roster[_wi]; if(_wp.id===NET.id) continue; var _wr=NET.remotes[_wp.id]; if(_wr&&!_wr.dead){ _allGone=false; break; } }
+            if(_allGone&&G.state==='playing'){ NET.send({t:'wave',lost:1}); endGame(false); } } }
         // respawn (TDM/Dom)
         if(G.respawnT>0){ G.respawnT-=dt; gun.visible=false; if(G.respawnT<=0){ player.hp=maxHp(); updateHealthHUD(); var _rsp=playerSpawnPos(); player.pos.set(_rsp[0],0,_rsp[1]); player.yaw=(MAPCFG[pickMap]&&MAPCFG[pickMap].face)||0; player.y=0; player.vy=0; G.mvVx=G.mvVz=0; G.weapRaise=1; gun.visible=true; G.spawnProt=1.4; centerMessage('BACK IN — GO',900); if(!locked) tryLock(); } }
         if(G.spawnProt>0) G.spawnProt-=dt;
@@ -7052,6 +7084,7 @@
       var mpl=el('mpLeave'); if(mpl) mpl.addEventListener('click', function(){ audio(); mpLeaveRoom(); });
       var mmt=el('mpModeTdm'); if(mmt) mmt.addEventListener('click', function(){ audio(); mpPickMode('tdm'); });
       var mmd=el('mpModeDuel'); if(mmd) mmd.addEventListener('click', function(){ audio(); mpPickMode('duel'); });
+      var mmc=el('mpModeCoop'); if(mmc) mmc.addEventListener('click', function(){ audio(); mpPickMode('coop'); });
       var mbb=el('mpTeamBlue'); if(mbb) mbb.addEventListener('click', function(){ audio(); mpPickTeam(0); });
       var mrr=el('mpTeamRed'); if(mrr) mrr.addEventListener('click', function(){ audio(); mpPickTeam(1); });
       /* ENTER deploys from anywhere in the lobby (not while typing, mid-match, or under a modal) */
@@ -7378,6 +7411,7 @@
             window.__testWound=function(hp){ if(G.state!=='playing'||G.respawnT>0||player.hp<=0) return false; player.hp=Math.min(hp||60,player.hp); G.lastHurtT=performance.now(); updateHealthHUD(); return true; }; // deterministic wound for regen probes — bypasses damage guards but stamps lastHurtT like a real hit
             window.__testAdpt=function(){ return {heat:+(G.heat||0).toFixed(3),mul:+adpt().toFixed(3)}; }; // adaptive-difficulty probes — heat should rise on kills, fall on deaths, drift to 0
             window.__testBots=function(on){ G.__botsOff=!!on; }; // freeze all sim AI — stun only covers live bots, respawned fill arrives hot
+            window.__botTgt=function(){ return bots.map(function(b){ return {id:b._mpId||b.id||null, np:!!b.np, dead:!!b.dead, team:b.team, tgt:b.tgt===player?'player':(b.tgt?(b.tgt._mpId||b.tgt.id||'bot'):null), stun:+((b.stunT||0).toFixed(1))}; }); }; // which sim is hunting whom — co-op probes need to see horde targeting
             window.__testReset=function(){ G.heat=0; G.streak=0; G.spawnProt=0; G.mkCount=0; G.uavT=0; G.uavUsed=false; G.airReady=false; G.empT=0; G.empUsed=false; G.heliT=0; G.heliUsed=false; }; // zero the adaptive + streak state between probe phases — DPS numbers must not inherit heat
             window.__soldier=function(){ return {gltf:!!SOLDIER.gltf, loading:SOLDIER.loading, clips:Object.keys(SOLDIER.clips).length, parts:!!SOLDIER.parts, gunInfo:SOLDIER.gunInfo?Object.keys(SOLDIER.gunInfo):null, extra:SOL_EXTRA.map(function(d){return {url:d.url.split('/').pop(), gltf:!!d.dst.gltf, needGun:!!d.dst.needGun, h:d.dst._h||0};})}; };
             window.__lookMod=function(ri,ox,oz,aim){ var m=null,b,i;
