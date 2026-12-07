@@ -4357,6 +4357,10 @@
         try{ gy=floorAt(x,z,0.5); }catch(e){}
         m.position.set(x,gy+(kind==='medstn'?0:(kind==='crate'||kind==='loadout'?0.5:0.45)),z); m.castShadow=true; scene.add(m);
         royaleLoot.push({kind:kind,x:x,z:z,mesh:m,data:data,gy:gy});
+        if(kind==='weap'){ // field guns cap at 24 — host-side drops and wire-synced ld drops share the same cull
+          var _wf=null,_wc=0;
+          for(var _wi=0;_wi<royaleLoot.length;_wi++){ var _it2=royaleLoot[_wi]; if(_it2.kind==='weap'){ _wc++; if(!_wf) _wf=_it2; } }
+          if(_wc>24&&_wf){ scene.remove(_wf.mesh); if(_wf.mesh.geometry) _wf.mesh.geometry.dispose(); royaleLoot.splice(royaleLoot.indexOf(_wf),1); } }
       }
       function takeLoot(it){
         var k=it.kind;
@@ -4386,9 +4390,6 @@
         if(b._mpId) b._lootDrop=_ld; // MP: the spec rides the bdead broadcast so every client spawns the identical drop
         if(G.mode==='royale'){ if(Math.random()<0.45) addLoot('plate', b.pos.x-jx*2, b.pos.z-jz*2);
           if(Math.random()<0.55) addLoot('cash', b.pos.x+jz*2, b.pos.z-jx*2, {amt:200+((Math.random()*250)|0)}); }
-        var first=null,count=0;
-        for(var i=0;i<royaleLoot.length;i++){ if(royaleLoot[i].kind==='weap'){ count++; if(!first) first=royaleLoot[i]; } }
-        if(count>24&&first){ scene.remove(first.mesh); if(first.mesh.geometry) first.mesh.geometry.dispose(); royaleLoot.splice(royaleLoot.indexOf(first),1); }
       }
       /* Medkits drop at a fixed offset from the corpse — no Math.random scatter, so
          every MP client spawns the identical kit from the same 'dead'/'bdead' message. */
@@ -4423,9 +4424,9 @@
           if(it.kind==='medstn'){ // fixed health station — royale heals HP in place (no kits there); elsewhere proximity dispenses a kit, per-player cooldown; nothing to sync either way
             var _lp=it.mesh.userData.lamp;
             if(G.mode==='royale'){
-              var _hl=G.respawnT<=0&&player.hp<maxHp()&&Math.hypot(player.pos.x-it.x,player.pos.z-it.z)<1.7;
+              var _hl=G.respawnT<=0&&player.hp<Math.min(maxHp(),100)&&Math.hypot(player.pos.x-it.x,player.pos.z-it.z)<1.7;
               if(_lp){ _lp.material.color.setHex(_hl?0x63b7ff:0x3aff6a); _lp.rotation.y+=dt*2; }
-              if(_hl){ player.hp=Math.min(maxHp(),player.hp+25*dt); updateHealthHUD(); }
+              if(_hl){ player.hp=Math.min(Math.min(maxHp(),100),player.hp+25*dt); updateHealthHUD(); } // 100 cap — plates are the overflow layer, stations don't touch them
               continue; }
             var _rdy=performance.now()>(it.nextT||0);
             if(_lp){ _lp.material.color.setHex(_rdy?0x3aff6a:0x77281e); _lp.rotation.y+=dt*2; }
@@ -4448,6 +4449,7 @@
       /* Periodic supply drop — one live crate at a time, rotating through spawnPoints.
          MP: the host fires on its timer and ships the coords; remotes spawn from the wire. */
       function fireCarePack(wx,wz){
+        if(!spawnPoints.length) return;
         var x=wx,z=wz;
         if(x==null){ var sp=spawnPoints[(G.careIdx=((G.careIdx||0)+1))%spawnPoints.length];
           var cx=(BND.x0+BND.x1)/2, cz=(BND.z0+BND.z1)/2, dx=cx-sp.x, dz=cz-sp.z, dl=Math.hypot(dx,dz)||1;
