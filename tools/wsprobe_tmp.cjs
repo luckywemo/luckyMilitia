@@ -1,0 +1,20 @@
+const WS = require('ws');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const open = ws => new Promise((res, rej) => { ws.on('open', res); ws.on('error', rej); setTimeout(() => rej(new Error('open timeout')), 5000); });
+(async () => {
+  const A = new WS('ws://localhost:8787/ws'), B = new WS('ws://localhost:8787/ws');
+  let got = null, welA = null, welB = null;
+  A.on('message', d => { const m = JSON.parse(d); if (m.t === 'welcome') welA = m; });
+  B.on('message', d => { const m = JSON.parse(d); if (m.t === 'welcome') welB = m; if (m.t === 'dead') got = m; });
+  await open(A); await open(B);
+  A.send(JSON.stringify({ t: 'join', name: 'A', map: 'yard', mode: 'tdm' }));
+  B.send(JSON.stringify({ t: 'join', name: 'B', map: 'yard', mode: 'tdm' }));
+  await sleep(800);
+  console.log('A welcome id=', welA && welA.id, '| B welcome id=', welB && welB.id);
+  A.send(JSON.stringify({ t: 'botadd', b: { id: 'b9x0', name: 'TB', team: 1 } }));
+  await sleep(400);
+  A.send(JSON.stringify({ t: 'bdead', id: 'b9x0', by: 1, p: [1, 2], dk: true, ld: { w: 'm4', x: 1.5, z: 2.5, ammo: 9, res: 40 } }));
+  await sleep(700);
+  console.log('B received dead:', JSON.stringify(got));
+  process.exit(0);
+})().catch(e => { console.log('ERR', String(e)); process.exit(1); });

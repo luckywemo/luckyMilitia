@@ -67,9 +67,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('B', JSON.stringify(sb));
   if (!sa || !sb) { console.log('FAIL: not in MP match'); await browser.close(); process.exit(1); }
 
-  // fill bots can chain-frag the subjects mid-probe — hold them unkillable through the track phase
-  await A.evaluate('__testGod(1)').catch(() => {});
-  await B.evaluate('__testGod(1)').catch(() => {});
+  // fill bots can chain-frag the subjects mid-probe — freeze the host's sim AI
+  // (stun doesn't cover bots that respawn mid-window) and protect both subjects
+  await A.evaluate('__testBots(1)').catch(() => {});
+  await A.evaluate('__testProt(90)').catch(() => {});
+  await B.evaluate('__testProt(90)').catch(() => {});
 
   // teleport A to a distinctive spot — B's remote rig must track it
   let okAB = false, okBA = false;
@@ -97,17 +99,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // ---- P2 combat: A shoots B's rig → B's own HP drops → death → revive ----
   const bIdOnA = (na.remotes || [])[0] && na.remotes[0].id;
   let hitOk = false, deadOk = false, reviveOk = false, feedOk = false, rigDeadOk = false;
-  await B.evaluate('__testGod(0)'); // B must be killable for the shoot/death/revive phase
+  await B.evaluate('__testProt(0)'); // B must be killable for the shoot/death/revive phase
+  await B.evaluate('__testGod(0)');
   await A.evaluate('__testStun(60)').catch(() => {}); // host's fill bots would frag B mid-check — hold their fire
   await B.evaluate('__testTp(0,8,0)'); await sleep(1600); // open ground, let the snap land
   const hpB0 = await B.evaluate('__shotInfo().hp');
   if (bIdOnA) {
     for (let i = 0; i < 8; i++) {
-      const r = await A.evaluate('(__testStun(60),__mpShootAt(' + bIdOnA + '))'); // re-stun each pass — a respawned fill bot arrives un-stunned
+      const r = await A.evaluate('__mpShootAt(' + bIdOnA + ')');
       if (i === 0) console.log('shot result', JSON.stringify(r));
       const bHp = await B.evaluate('__shotInfo().hp').catch(() => null);
       if (bHp !== null && bHp < hpB0) hitOk = true;
       if (bHp !== null && bHp <= 0) { deadOk = true; break; }
+      const dn = await A.evaluate('__net().deadSeen||0').catch(() => 0); // authoritative — eval round-trips routinely miss the hp=0 frame before respawn
+      if (dn > 0) { hitOk = true; deadOk = true; break; }
       await sleep(350);
     }
     // dead broadcast must land on A — poll the deadSeen counter + NET.lastFeed (DOM feed items expire in 3.6s, evaluate round-trips are seconds under SwiftShader stalls)

@@ -23,14 +23,23 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await A.evaluate('document.getElementById("mpDeploy").click()');
   await B.evaluate('document.getElementById("mpDeploy").click()');
   await sleep(9000); // let bots drain + fight a bit
-  const probe = `(function(){var n=__net();var drops=[];try{drops=(typeof royaleLootDebug==='function')?royaleLootDebug():null;}catch(e){}return {log:n.log,n:n.n,remotes:n.remotes.map(function(r){return r.id+':'+r.name+':'+r.team;}),state:__shotInfo().state,drops:__shotInfo().drops};})()`;
+  const probe = `(function(){var n=__net();return {log:n.log,n:n.n,deadSeen:n.deadSeen||0,remotes:n.remotes.map(function(r){return r.id+':'+r.name+':'+r.team;}),state:__shotInfo().state,drops:__shotInfo().drops};})()`;
   const ra = await A.evaluate(probe), rb = await B.evaluate(probe);
   console.log('A', JSON.stringify(ra));
   console.log('B', JSON.stringify(rb));
   // kit check: does the medkit path exist — count medkit/medstn items in the scene
   const lootQ = `(function(){var r=[];var L=(window.__lootPeek?__lootPeek():null);return L;})()`;
   // fallback: probe via __shotInfo drops + a fresh eval of the loot list if exposed
-  console.log('drops A/B:', ra.drops, rb.drops, '| dk-flag sync:', ra.drops === rb.drops ? 'IN SYNC' : 'diverged (or pickup consumed on one side)');
+  console.log('drops A/B:', ra.drops, rb.drops, '| deadSeen A/B:', ra.deadSeen, rb.deadSeen);
+  // deterministic wire-death check: A (host) kills one of its own branded enemy sim
+  // bots — the bdead sweep must carry dk/ld so B spawns the same drops
+  const target = (ra.remotes || []).map(r => r.split(':')).find(r => r[0][0] === 'b' && r[2] === '1');
+  if (target) {
+    for (let i = 0; i < 10; i++) { await A.evaluate(`__mpShootAt('${target[0]}')`).catch(() => null); await sleep(300); }
+    await sleep(1500);
+    const rb2 = await B.evaluate(probe);
+    console.log('after A kills', target[0], '— B deadSeen:', rb2.deadSeen, '| B drops:', rb2.drops, rb2.deadSeen > 0 ? '| WIRE DEATH: RX' : '| WIRE DEATH: MISSING');
+  } else console.log('no branded enemy bot on A to shoot');
   // no-regen assertion: wound B, freeze all further damage with spawnProt, wait well
   // past the old 3.5s regen delay — hp must NOT rise (medkits are the only heal now)
   await A.evaluate('__testStun(20)');
