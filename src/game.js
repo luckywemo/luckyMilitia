@@ -2821,9 +2821,12 @@
 
       var bots=[];
       var BOT_NAMES=['Viper','Ghost','Raptor','Nomad','Havoc','Sable','Onyx','Blitz','Falcon','Rogue'];
-      var DIFFS={ recruit:{hp:0.72,spd:0.85,acc:0.65,dmg:0.65,label:'RECRUIT'}, regular:{hp:1,spd:1,acc:1,dmg:1,label:'REGULAR'}, veteran:{hp:1.32,spd:1.12,acc:1.3,dmg:1.35,label:'VETERAN'} };
+      var DIFFS={ recruit:{hp:0.72,spd:0.85,acc:0.65,dmg:0.65,label:'RECRUIT'}, regular:{hp:1,spd:1,acc:1,dmg:1,label:'REGULAR'}, veteran:{hp:1.32,spd:1.12,acc:1.3,dmg:1.35,label:'VETERAN'}, hardened:{hp:1.6,spd:1.2,acc:1.6,dmg:1.8,label:'HARDENED'} };
       var pickDiff='regular';
       function diff(){ return DIFFS[G.diff||pickDiff]||DIFFS.regular; }
+      // adaptive layer on top of the picked tier — heat (+1 kill / −1 death, drifting to 0)
+      // nudges bot aim & damage between 0.8x and 1.4x so a stomp sharpens them and a rough run eases off
+      function adpt(){ return Math.max(0.8,Math.min(1.4,1+(G.heat||0)*0.04)); }
       /* ===== Main battlefield soldier: CC0 "Soldier (rigged)" by Grab3D (assets/models/operator/soldier_bot.glb).
          One shared body; gear (masks, hoods, NVGs, gas masks, headsets) and map camo tell soldiers apart.
          The model only ships walk/run clips, so rifle pose, aiming, crouch, slide and death are procedural. ===== */
@@ -3059,7 +3062,7 @@
           var sc=document.getElementById('score'); if(sc) sc.textContent=G.score;
         }
         v.pDmg=0;
-        dropBotLoot(v); dropMedkitAt(v.pos.x,v.pos.z);
+        dropBotLoot(v); v._kitDrop=Math.random()<0.34; if(v._kitDrop) dropMedkitAt(v.pos.x,v.pos.z);
         function nm(x){ return x.team===0?'<b style="color:#7cc4ff">'+x.name+'</b>':'<em>'+x.name+'</em>'; }
         killfeed(nm(k)+' <b>▸</b> '+nm(v));
         // squad radio chatter — allies call their shots, losses get called out (throttled)
@@ -3783,9 +3786,9 @@
         if(G.mp){ b._mpKillerId=NET.id; b._mpKillerT=performance.now(); } // host's own frag on a fill bot
         b.dead=true; b.fallT=0.55; b.pDmg=0;
         bloodDecal(b.pos.x,b.pos.z); puffSmoke(new THREE.Vector3(b.pos.x,1.1,b.pos.z),3,0x5a0e08); // kill weight — the body leaves a mark
-        dropBotLoot(b); dropMedkitAt(b.pos.x,b.pos.z);
+        dropBotLoot(b); b._kitDrop=Math.random()<0.34; if(b._kitDrop) dropMedkitAt(b.pos.x,b.pos.z);
         if(G.mode==='ctf') ctfDropCarrier(b);
-        G.kills++; if(G.mode!=='kc'&&G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf') G.teamKills++; G.streak++; G.bestStreak=Math.max(G.bestStreak,G.streak);
+        G.kills++; G.heat=(G.heat||0)+1; if(G.mode!=='kc'&&G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf') G.teamKills++; G.streak++; G.bestStreak=Math.max(G.bestStreak,G.streak);
         // medals — multi-kill window, first blood, revenge, longshot
         var _nw=performance.now(), medal=null;
         if(_nw-(G.mkT||0)<4000) G.mkCount=(G.mkCount||0)+1; else G.mkCount=1;
@@ -3908,12 +3911,12 @@
         requestAnimationFrame(function(){ dmgVin.style.transition='opacity .5s'; });
         sHurt();
         if(!reduced) G.shake=Math.min(G.shake+0.01,0.02);
-        if(player.hp<=0){ player.hp=0; G.deaths=(G.deaths||0)+1; G.lastKC={x:player.pos.x,z:player.pos.z,t:performance.now()}; G.deathSpot={x:player.pos.x,z:player.pos.z};
-          var _envD=G.mp; // MP: a fall/zone/env death credits nobody — remotes see by=0 and score it the same way
+        if(player.hp<=0){ player.hp=0; G.deaths=(G.deaths||0)+1; G.heat=(G.heat||0)-1; G.lastKC={x:player.pos.x,z:player.pos.z,t:performance.now()}; G.deathSpot={x:player.pos.x,z:player.pos.z};
+          var _envD=G.mp, _dkDrop=Math.random()<0.34; // MP: a fall/zone/env death credits nobody — remotes see by=0 and score it the same way
           if(G.mp&&NET.open){ var _recent=performance.now()-(G._netHurtT||-9e9)<3000;
             var _bk=G.lastAttackerBot, _bRecent=_bk&&_bk._mpId&&(performance.now()-(G.lastAttackT||-9e9)<3000)&&(!_recent||G.lastAttackT>G._netHurtT); // a fill bot's rounds land locally — no net 'hit' is involved
             _envD=!_recent&&!_bRecent;
-            NET.send({t:'dead',by:_bRecent?_bk._mpId:(_recent?(G._netKiller||0):0),byS:_bRecent?_bk._mpSide:(_recent?G._netKillerSide:null),byN:_bRecent?(String(_bk.name||'').replace(/^\[SQD\] /,'')||null):(_recent?G._netKillerName:null),head:!_bRecent&&!!(_recent&&G._netHead),p:[+player.pos.x.toFixed(2),+player.pos.z.toFixed(2)]}); } // only attribute to a hit that landed in the last 3s — falls/env deaths don't credit stale killers; byS keeps the frag scored, byN keeps the feed named, p keeps the kit drop at the exact corpse spot, even if the killer's id is already gone
+            NET.send({t:'dead',by:_bRecent?_bk._mpId:(_recent?(G._netKiller||0):0),byS:_bRecent?_bk._mpSide:(_recent?G._netKillerSide:null),byN:_bRecent?(String(_bk.name||'').replace(/^\[SQD\] /,'')||null):(_recent?G._netKillerName:null),head:!_bRecent&&!!(_recent&&G._netHead),p:[+player.pos.x.toFixed(2),+player.pos.z.toFixed(2)],dk:_dkDrop}); } // only attribute to a hit that landed in the last 3s — falls/env deaths don't credit stale killers; byS keeps the frag scored, byN keeps the feed named, p+dk keep the ~1-in-3 kit drop identical on every client
           if(!G.firstBloodDone){ G.firstBloodDone=true; centerMessage('ENEMY FIRST BLOOD',1500); }
           if(G.mode==='ctf'&&CTF&&CTF.r.carrier==='p') flagDrop(CTF.r,player.pos.x,player.pos.z);
           if(G.mode==='royale'){
@@ -3923,7 +3926,7 @@
             else startSpectate();
           }
           else if(G.mode==='waves'||G.mode==='infected'||G.mode==='ops'){ endGame(false); }
-          else { dropMedkitAt(player.pos.x,player.pos.z); if(G.mode==='kc') dropTag(player.pos.x,player.pos.z,true); else if(G.mode==='ffa'){ var la=G.lastAttackerBot; if(la){ la.kills=(la.kills||0)+1; G.enemyKills=Math.max(G.enemyKills,la.kills); } } else if(G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf'){ if(!_envD) G.enemyKills++; } var tr2=document.getElementById('teamRedNum'); if(tr2) tr2.textContent=G.enemyKills; killfeed('<em>'+G.lastAttackerName+'</em> <b>▸ AR ▸</b> You'); if((G.mode==='tdm' && G.enemyKills>=(G.mp&&NET.mode==='duel'?20:40)) || (G.mode==='duel' && G.enemyKills>=10) || (G.mode==='ffa' && G.enemyKills>=30)){ endGame(false); } else { centerMessage('ELIMINATED — RESPAWNING',1400); G.respawnT=1.6; showDeath(); } }
+          else { if(_dkDrop) dropMedkitAt(player.pos.x,player.pos.z); if(G.mode==='kc') dropTag(player.pos.x,player.pos.z,true); else if(G.mode==='ffa'){ var la=G.lastAttackerBot; if(la){ la.kills=(la.kills||0)+1; G.enemyKills=Math.max(G.enemyKills,la.kills); } } else if(G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf'){ if(!_envD) G.enemyKills++; } var tr2=document.getElementById('teamRedNum'); if(tr2) tr2.textContent=G.enemyKills; killfeed('<em>'+G.lastAttackerName+'</em> <b>▸ AR ▸</b> You'); if((G.mode==='tdm' && G.enemyKills>=(G.mp&&NET.mode==='duel'?20:40)) || (G.mode==='duel' && G.enemyKills>=10) || (G.mode==='ffa' && G.enemyKills>=30)){ endGame(false); } else { centerMessage('ELIMINATED — RESPAWNING',1400); G.respawnT=1.6; showDeath(); } }
         }
         updateHealthHUD();
       }
@@ -5101,14 +5104,14 @@
               // hit chance falls with distance & player sprint; difficulty scales aim + damage.
               // blind (suppressing) fire only connects if the target is still near its last-known spot
               var df2=diff();
-              var pHit=(0.42 - dist*0.006 - ((keys['ShiftLeft']||keys['ShiftRight'])?0.08:0) - (G.crouch?0.07:0)) * df2.acc;
+              var pHit=(0.42 - dist*0.006 - ((keys['ShiftLeft']||keys['ShiftRight'])?0.08:0) - (G.crouch?0.07:0)) * df2.acc * adpt();
               if(!canSee && b.tgt===player && Math.hypot(player.pos.x-b.lkx,player.pos.z-b.lkz)>2.2) pHit=0;
               // the bot's own weapon decides how hard its rounds land — sniper hits hard at any range,
               // shotgun melts up close and fades fast, SMG weak at distance
               var _bwm={sniper:2.1,shotgun:1.55,m4:1,smg:0.85}[b.w]||1;
               var _bwd=dmgFalloff(WEAPONS[b.w]||WEAPONS.m4,dist)*_bwm;
               if(b.tgt!==player){ if(!(G.mode==='royale'&&G.dropping) && Math.random()<Math.min(G.mode==='royale'?0.32:0.6,Math.max(0.1,(0.45-dist*0.006)*df2.acc))) botHurtBot(b.tgt,(12+Math.random()*8)*_bwd*(G.mode==='royale'?0.45:1),b); }
-              else if(Math.random()<Math.min(0.75,Math.max(0.08,pHit)) && _bwd>0.05){ _hurt=true; G.lastAttackerName=b.name||'Hostile'; G.lastAttackerBot=b; G.lastAttackT=performance.now(); damagePlayer((5+Math.random()*5+G.wave*0.4)*df2.dmg*_bwd, b.pos); }
+              else if(Math.random()<Math.min(0.75,Math.max(0.08,pHit)) && _bwd>0.05){ _hurt=true; G.lastAttackerName=b.name||'Hostile'; G.lastAttackerBot=b; G.lastAttackT=performance.now(); damagePlayer((14+Math.random()*8+G.wave*0.4)*df2.dmg*_bwd*adpt(), b.pos); }
               // near-miss crack — the shot line snaps past the player's head (crossfire included)
               if(!_hurt && G.respawnT<=0 && performance.now()-(G.whizT||0)>140){
                 _v5.set(player.pos.x, G.eyeH+player.y, player.pos.z);
@@ -5121,7 +5124,7 @@
               }
             }
           } else if(b.shootT<=0 && !(b.reloadT>0) && (!u.model || (u.op? (u.aimW>0.9 && u.aimErr<0.08) : u.arms==='armsAim' && u.acts.armsAim.getEffectiveWeight()>0.9 && Math.abs(wrapA(b.aimYaw-Math.atan2(toPlayer.x,toPlayer.z)))<0.25 && Math.abs(u.aimErr)<0.2))){
-            b.burst=3; b.burstT=0; b.shootT=1.1+Math.random()*1.3; b.mag=(b.mag==null?(9+((Math.random()*12)|0)):b.mag)-3; if(b.mag<=0){ b.mag=18; b.reloadT=2.2; b.shootT=Math.max(b.shootT,2.4); }
+            b.burst=3; b.burstT=0; b.shootT=0.6+Math.random()*0.8; b.mag=(b.mag==null?(9+((Math.random()*12)|0)):b.mag)-3; if(b.mag<=0){ b.mag=18; b.reloadT=2.2; b.shootT=Math.max(b.shootT,2.4); }
           }
         }
         return false;
@@ -5531,7 +5534,7 @@
         G.spect=false; G.spectBot=null; spectTag(false); G.msnGrade=null; G.tgtHits=0; G.ops=(pickMode==='ops'?(pickOps||'holdline'):null); G.mp=!!(NET.wantMp&&NET.open);
         player.armor=0; player.plates=0; player.kits=0; G.medT=0; G.cash=0; G.lastHurtT=0; G.dropping=false; G.gulag=null; G.gulagUsed=false; G.selfRevive=false; G.buyOpen=false; clearRoyaleExtras();
         G.fireT=0; G.cycleT=0; G.mantleT=0; G.mantleToY=0; G.lean=0; G.airVx=0; G.airVz=0; G.inspT=0; G.meleeT=0; G.cookT=0; G.throwT=0; G.tacT=0; G.tacB=0; G.adsB=0; G.flourT=0.9; G.camRoll=0; G.drawn={m4:true}; VMO.px=VMO.py=VMO.pz=VMO.rx=VMO.ry=VMO.rz=0;
-        G.headshots=0; G.deaths=0; G.weapRaise=1; G.landDip=0; G.paused=false; G.countdown=4.6; G.prematch=((G.mode!=='royale'&&G.mode!=='ops'&&G.mode!=='practice')&&!TUT.active)?6.5:0; // short orbit — loading screen already covered the wait hidePm(); // class panel is opt-in during the flyover — L key or tap the deploy timer, it no longer force-opens over the match start G.mkT=0; G.mkCount=0; G.firstBloodDone=false; G.overtime=false; G.matchPoint=false; G.spawnProt=1.4; G.podium=null; G.killcamT=0; G.lastKC=null; G.cdShown=-1; G.crouch=false; G.eyeH=1.62; G.slideT=0; G.slideVx=0; G.slideVz=0; G.hpPoints=0; G.hpIdx=0; G.hpTimer=30; G.hpTick=0; G.lastAttackerName='Hostile';
+        G.headshots=0; G.deaths=0; G.heat=0; G.weapRaise=1; G.landDip=0; G.paused=false; G.countdown=4.6; G.prematch=((G.mode!=='royale'&&G.mode!=='ops'&&G.mode!=='practice')&&!TUT.active)?6.5:0; // short orbit — loading screen already covered the wait hidePm(); // class panel is opt-in during the flyover — L key or tap the deploy timer, it no longer force-opens over the match start G.mkT=0; G.mkCount=0; G.firstBloodDone=false; G.overtime=false; G.matchPoint=false; G.spawnProt=1.4; G.podium=null; G.killcamT=0; G.lastKC=null; G.cdShown=-1; G.crouch=false; G.eyeH=1.62; G.slideT=0; G.slideVx=0; G.slideVz=0; G.hpPoints=0; G.hpIdx=0; G.hpTimer=30; G.hpTick=0; G.lastAttackerName='Hostile';
         G.deployT=0; G.deployTotal=G.prematch>0?6.5:4.6; G._whooshed=false;
         var _po=document.getElementById('pauseOverlay'); if(_po) _po.style.display='none'; var _do=document.getElementById('deathOverlay'); if(_do) _do.style.display='none'; var _so=document.getElementById('scoreOverlay'); if(_so) _so.style.display='none';
         document.body.classList.remove('lowhp','scoped');
@@ -5685,8 +5688,8 @@
           killfeed(kname+' <b>▸ AR ▸</b> <em>'+vname+'</em>'+(m.head?' · HEADSHOT':''));
           if(vb){ vb.dead=true; vb.fallT=0.55; vb.hp=0; }
           var _dx=(m.p&&m.p.length===2)?+m.p[0]||0:(vb?(vb.npT?vb.npT.x:vb.pos.x):NaN), _dz=(m.p&&m.p.length===2)?+m.p[1]||0:(vb?(vb.npT?vb.npT.z:vb.pos.z):NaN);
-          if(isFinite(_dx)&&isFinite(_dz)) dropMedkitAt(_dx,_dz); // corpse drops a kit — wire pos is identical on every client, even if the rig is already gone
-          if(m.by===NET.id){ G.kills++; G.streak++; G.bestStreak=Math.max(G.bestStreak,G.streak); G.score+=m.head?150:100;
+          if(m.dk&&isFinite(_dx)&&isFinite(_dz)) dropMedkitAt(_dx,_dz); // ~1-in-3 corpses drop a kit — roll rides the wire so every client agrees
+          if(m.by===NET.id){ G.kills++; G.heat=(G.heat||0)+1; G.streak++; G.bestStreak=Math.max(G.bestStreak,G.streak); G.score+=m.head?150:100;
             scoreNum.textContent=G.score; killNum.textContent=G.kills+' ELIMINATIONS';
             hitmark.classList.remove('pop','head'); void hitmark.offsetWidth; hitmark.classList.add('pop','kill'); sKill();
             feedMsg((m.head?'<b>HEADSHOT</b> +150':'Elimination <b>+100</b>')+' &nbsp;·&nbsp; '+G.kills+' total');
@@ -6643,7 +6646,7 @@
         if(G.spawnProt>0) G.spawnProt-=dt;
         if(G.medT>0){ if(G.respawnT>0||player.hp<=0) G.medT=0; // dying mid-channel loses the heal — kit already spent
           else { G.weapRaise=Math.max(G.weapRaise,0.55); G.medT-=dt;
-            if(G.medT<=0){ player.hp=Math.min(maxHp(),player.hp+75); updateHealthHUD(); sBeep(880,0.08,0.05,'triangle'); sBeep(1180,0.06,0.05,'triangle'); feedMsg('<b>MEDKIT</b> — +75 HP'); } } }
+            if(G.medT<=0){ player.hp=Math.min(maxHp(),player.hp+35); updateHealthHUD(); sBeep(880,0.08,0.05,'triangle'); sBeep(1180,0.06,0.05,'triangle'); feedMsg('<b>MEDKIT</b> — +35 HP'); } } }
         if(G.uavT>0) G.uavT-=dt;
         if(G.empT>0){ G.empT-=dt; if(G.empT<=0){ var _eb=document.getElementById('empBtn'); if(_eb) _eb.classList.remove('ready'); } }
         updateHeli(dt,now);
@@ -6652,10 +6655,8 @@
           if(G.heartT>0.55+player.hp*0.017){ G.heartT=0; sHeart(); } } else G.heartT=0;
         updateNades(dt); updateDomination(dt); updateHardpoint(dt); updateZone(dt); updateCTF(dt); updateMission(dt);
         updateRoyaleLoot(dt); updateGulag(dt); updateBuyStations(dt);
-        // CoD-style regen in every mode — untouched ~3.5s → heal fast. Royale caps at
-        // base 100 (plates layer on top); anywhere else it's maxHp().
-        if(G.respawnT<=0 && player.hp>0){ var _hcap=G.mode==='royale'?Math.min(maxHp(),100):maxHp();
-          if(player.hp<_hcap && performance.now()-G.lastHurtT>3500){ player.hp=Math.min(_hcap,player.hp+60*dt); updateHealthHUD(); } }
+        // no passive regen — health only comes back through medkits (royale plates absorb, never heal)
+        if(G.heat) G.heat*=Math.pow(0.5,dt/60); // adaptive difficulty drifts back toward neutral over ~a minute
         if(G.mode==='royale'){
           var cdE2=document.getElementById('countdown');
           if(G.dropping && cdE2){ var alt=Math.round(player.y); if(cdE2._alt!==alt){ cdE2._alt=alt; cdE2.innerHTML='ALT '+alt+'m<small>WASD TO STEER · LAND ON A POI</small>'; } }
@@ -6833,7 +6834,7 @@
                 var _kby=(performance.now()-(_mb._mpKillerT||0)<4000)?(_mb._mpKillerId||0):0;
                 var _kbR=(_kby&&_kby!==NET.id)?NET.remotes[_kby]:null;
                 var _kbS=_kby===NET.id?NET.team:(_kbR?(_kbR._pinfo?_kbR._pinfo.team:(_kbR._mpSide!=null?_kbR._mpSide:null)):(_mb._mpKillerS!=null?_mb._mpKillerS:null)); // killer's server side — keeps the frag scored if its id is already gone from the room
-                NET.send({t:'bdead',id:_bid,by:_kby,byS:_kbS,byN:_kby===NET.id?null:(_kbR?(_kbR.name||null):null),p:[+_mb.pos.x.toFixed(2),+_mb.pos.z.toFixed(2)]}); (NET.botIdQ[_mb._mpSide]=NET.botIdQ[_mb._mpSide]||[]).push(_bid); // recycled id revives the remote rig on respawn
+                NET.send({t:'bdead',id:_bid,by:_kby,byS:_kbS,byN:_kby===NET.id?null:(_kbR?(_kbR.name||null):null),p:[+_mb.pos.x.toFixed(2),+_mb.pos.z.toFixed(2)],dk:!!_mb._kitDrop}); (NET.botIdQ[_mb._mpSide]=NET.botIdQ[_mb._mpSide]||[]).push(_bid); // recycled id revives the remote rig on respawn
                 delete NET.myBots[_bid]; delete NET.remotes[_bid]; mpFillSoon(); } continue; } // fill is the only spawner in MP — the dead slot respawns through it
             _bs=_bs||{}; _bs[_bid]={p:[+_mb.pos.x.toFixed(2),+(_mb.pos.y||0).toFixed(2),+_mb.pos.z.toFixed(2)],yaw:+(_mb.aimYaw||_mb.bodyYaw||0).toFixed(3),pitch:0,hp:Math.max(0,_mb.hp|0)}; }
           if(_bs) NET.send({t:'bs',s:_bs}); }

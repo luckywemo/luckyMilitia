@@ -30,19 +30,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // kit check: does the medkit path exist — count medkit/medstn items in the scene
   const lootQ = `(function(){var r=[];var L=(window.__lootPeek?__lootPeek():null);return L;})()`;
   // fallback: probe via __shotInfo drops + a fresh eval of the loot list if exposed
-  console.log('drops A/B:', ra.drops, rb.drops);
-  // hurt B so a medkit would matter, then check kit regen state — stun the host's
-  // sim bots so the regen window isn't reset by incoming fire
+  console.log('drops A/B:', ra.drops, rb.drops, '| dk-flag sync:', ra.drops === rb.drops ? 'IN SYNC' : 'diverged (or pickup consumed on one side)');
+  // no-regen assertion: wound B, freeze all further damage with spawnProt, wait well
+  // past the old 3.5s regen delay — hp must NOT rise (medkits are the only heal now)
   await A.evaluate('__testStun(20)');
   await B.evaluate('__testTp(-20,20,0)');
   let wounded = false;
   for (let i = 0; i < 20 && !wounded; i++) { wounded = await B.evaluate('__testWound(60)'); if (!wounded) await sleep(500); } // retry until B is alive to wound
-  await B.evaluate('__testProt(60)'); // block further damage — regen must still tick
+  await B.evaluate('__testProt(60)'); // block all damage — hp can only move via regen (which must be gone)
   await sleep(500);
   const hp0 = await B.evaluate('__shotInfo().hp');
   await sleep(4500);
   const hp1 = await B.evaluate('__shotInfo().hp');
-  console.log('B regen check: hp after hurt =', hp0, '→ 4.5s later =', hp1);
+  const noRegen = wounded && hp0 <= 60 && hp1 <= hp0;
+  console.log('B no-regen check: hp after wound =', hp0, '→ 4.5s later =', hp1, '| NO-REGEN:', noRegen ? 'PASS' : 'FAIL');
   if (errs.length) console.log('ERRORS:\n' + errs.join('\n'));
-  process.exit(0);
+  process.exit(noRegen ? 0 : 1);
 })();

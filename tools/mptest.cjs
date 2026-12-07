@@ -98,11 +98,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const bIdOnA = (na.remotes || [])[0] && na.remotes[0].id;
   let hitOk = false, deadOk = false, reviveOk = false, feedOk = false, rigDeadOk = false;
   await B.evaluate('__testGod(0)'); // B must be killable for the shoot/death/revive phase
+  await A.evaluate('__testStun(60)').catch(() => {}); // host's fill bots would frag B mid-check — hold their fire
   await B.evaluate('__testTp(0,8,0)'); await sleep(1600); // open ground, let the snap land
   const hpB0 = await B.evaluate('__shotInfo().hp');
   if (bIdOnA) {
     for (let i = 0; i < 8; i++) {
-      const r = await A.evaluate('__mpShootAt(' + bIdOnA + ')');
+      const r = await A.evaluate('(__testStun(60),__mpShootAt(' + bIdOnA + '))'); // re-stun each pass — a respawned fill bot arrives un-stunned
       if (i === 0) console.log('shot result', JSON.stringify(r));
       const bHp = await B.evaluate('__shotInfo().hp').catch(() => null);
       if (bHp !== null && bHp < hpB0) hitOk = true;
@@ -112,7 +113,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // dead broadcast must land on A — poll the deadSeen counter + NET.lastFeed (DOM feed items expire in 3.6s, evaluate round-trips are seconds under SwiftShader stalls)
     const t1 = Date.now();
     while (Date.now() - t1 < 16000) {
-      const n2 = await A.evaluate('__net()');
+      const n2 = await A.evaluate('(__testStun(60),__net())');
       if ((n2.deadSeen || 0) > 0) { rigDeadOk = true; feedOk = /You ▸ AR ▸/.test(n2.lastFeed || ''); break; }
       await sleep(400);
     }
@@ -123,7 +124,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // B respawns (respawnT ~1.6s) → snap hp>0 → A's rig revives (revived counter is deterministic)
     const t2 = Date.now();
     while (Date.now() - t2 < 16000) {
-      const n3 = await A.evaluate('__net()');
+      const n3 = await A.evaluate('(__testStun(60),__net())');
       if ((n3.revived || 0) > 0) { reviveOk = true; break; }
       await sleep(400);
     }
