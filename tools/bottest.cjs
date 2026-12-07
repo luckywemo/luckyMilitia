@@ -3,7 +3,7 @@
 // host disconnect drops its bots, end->lobby wipes bots.
 // node tools/bottest.cjs
 const WebSocket = require('ws');
-const URL0 = process.env.BOTTEST_URL || 'ws://localhost:8790/ws';
+const URL0 = process.env.BOTTEST_URL || 'ws://localhost:8787/ws';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const results = [];
 const check = (name, ok) => results.push([name, !!ok]);

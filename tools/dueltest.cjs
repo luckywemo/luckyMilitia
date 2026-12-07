@@ -2,7 +2,7 @@
 // honored/overflow correctly, third duelist gets a private room, team switch in lobby.
 // node tools/dueltest.cjs
 const WebSocket = require('ws');
-const URL0 = process.env.DUELTEST_URL || 'ws://localhost:8790/ws';
+const URL0 = process.env.DUELTEST_URL || 'ws://localhost:8787/ws';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {

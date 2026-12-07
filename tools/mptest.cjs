@@ -67,6 +67,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('B', JSON.stringify(sb));
   if (!sa || !sb) { console.log('FAIL: not in MP match'); await browser.close(); process.exit(1); }
 
+  // fill bots can chain-frag the subjects mid-probe — hold them unkillable through the track phase
+  await A.evaluate('__testGod(1)').catch(() => {});
+  await B.evaluate('__testGod(1)').catch(() => {});
+
   // teleport A to a distinctive spot — B's remote rig must track it
   let okAB = false, okBA = false;
   const t0 = Date.now();
@@ -93,6 +97,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // ---- P2 combat: A shoots B's rig → B's own HP drops → death → revive ----
   const bIdOnA = (na.remotes || [])[0] && na.remotes[0].id;
   let hitOk = false, deadOk = false, reviveOk = false, feedOk = false, rigDeadOk = false;
+  await B.evaluate('__testGod(0)'); // B must be killable for the shoot/death/revive phase
   await B.evaluate('__testTp(0,8,0)'); await sleep(1600); // open ground, let the snap land
   const hpB0 = await B.evaluate('__shotInfo().hp');
   if (bIdOnA) {
