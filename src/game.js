@@ -3944,7 +3944,7 @@
         var pips=document.querySelectorAll('#armorPips i');
         for(var i=0;i<pips.length&&i<3;i++){ var left=Math.max(0,Math.min(50,player.armor-i*50));
           pips[i].classList.toggle('on',left>=50); pips[i].classList.toggle('part',left>0&&left<50); pips[i].style.setProperty('--p',(left/50*100)+'%'); }
-        var pn=document.getElementById('plateNum'); if(pn) pn.textContent='PLATES ×'+player.plates+' [H]';
+        var pn=document.getElementById('plateNum'); if(pn) pn.textContent='PLATES ×'+player.plates+(isTouch?' [MED]':' [H]');
         var cn=document.getElementById('cashNum'); if(cn) cn.textContent='$'+G.cash;
       }
       function applyPlate(){
@@ -3955,8 +3955,9 @@
         G.weapRaise=Math.max(G.weapRaise,0.45); sBeep(760,0.07,0.05,'square'); sBeep(1020,0.05,0.04,'square');
         updateArmorHUD();
       }
-      var kitRowEl=el('kitRow'), kitNumEl=el('kitNum');
-      function updateKitHUD(){ if(kitRowEl) kitRowEl.style.display=(G.mode!=='royale'&&G.state==='playing')?'block':'none'; if(kitNumEl) kitNumEl.textContent=player.kits; }
+      var kitRowEl=el('kitRow'), kitNumEl=el('kitNum'), medBtnEl=el('medBtn');
+      function updateKitHUD(){ if(kitRowEl) kitRowEl.style.display=(G.mode!=='royale'&&G.state==='playing')?'block':'none'; if(kitNumEl) kitNumEl.textContent=player.kits;
+        if(medBtnEl) medBtnEl.textContent=G.mode==='royale'?('PLATE'+(player.plates>0?' ×'+player.plates:'')):('MED'+(player.kits>0?' ×'+player.kits:'')); }
       /* Medkit — ~1.5s channel: gun stays lowered, you can move but not shoot. Damage
          does not cancel it; being defenseless is the cost. Kit is spent up front. */
       function useMedkit(){
@@ -4351,8 +4352,8 @@
       }
       function takeLoot(it){
         var k=it.kind;
-        if(k==='plate'){ if(player.plates>=5){ feedMsg('<b>PLATE POUCH FULL</b>'); return false; } player.plates++; feedMsg('<b>+1 PLATE</b> — press <b>H</b> to armor up'); }
-        else if(k==='medkit'){ if(player.kits>=2){ feedMsg('<b>MEDKIT POUCH FULL</b>'); return false; } player.kits++; feedMsg('<b>+1 MEDKIT</b> — press <b>H</b> when hurt'); updateKitHUD(); }
+        if(k==='plate'){ if(player.plates>=5){ feedMsg('<b>PLATE POUCH FULL</b>'); return false; } player.plates++; feedMsg('<b>+1 PLATE</b> — '+(isTouch?'tap <b>MED</b> to armor up':'press <b>H</b> to armor up')); }
+        else if(k==='medkit'){ if(player.kits>=2){ feedMsg('<b>MEDKIT POUCH FULL</b>'); return false; } player.kits++; feedMsg('<b>+1 MEDKIT</b> — '+(isTouch?'tap <b>MED</b> when hurt':'press <b>H</b> when hurt')); updateKitHUD(); }
         else if(k==='cash'){ G.cash+=it.data.amt||350; feedMsg('<b>+$'+(it.data.amt||350)+'</b>'); }
         else if(k==='weap'){ var w=it.data.w, prev=G.weapon, prevAmmo=G.ammo, prevRes=G.reserve;
           switchWeapon(w,true); if(G.wAmmo) delete G.wAmmo[w]; // the physical drop carries its own ammo
@@ -4409,7 +4410,7 @@
           if(it.kind==='medstn'){ // fixed health station — proximity dispenses a medkit, per-player cooldown; no item state to sync in MP
             var _rdy=performance.now()>(it.nextT||0), _lp=it.mesh.userData.lamp;
             if(_lp){ _lp.material.color.setHex(_rdy?0x3aff6a:0x77281e); _lp.rotation.y+=dt*2; }
-            if(_rdy&&G.respawnT<=0&&player.kits<2&&Math.hypot(player.pos.x-it.x,player.pos.z-it.z)<1.7){ it.nextT=performance.now()+20000; player.kits++; feedMsg('<b>+1 MEDKIT</b> — press <b>H</b> when hurt'); sPickup('plate'); updateKitHUD(); }
+            if(_rdy&&G.respawnT<=0&&player.kits<2&&Math.hypot(player.pos.x-it.x,player.pos.z-it.z)<1.7){ it.nextT=performance.now()+20000; player.kits++; feedMsg('<b>+1 MEDKIT</b> — '+(isTouch?'tap <b>MED</b> when hurt':'press <b>H</b> when hurt')); sPickup('plate'); updateKitHUD(); }
             continue;
           }
           it.mesh.rotation.y+=dt*1.5;
@@ -5433,6 +5434,7 @@
         pauseBtnEl.addEventListener('click', pauseFire); }
       bindHold('grenBtn', function(){ throwGrenade(); });
       if(el('stunBox')) bindHold('stunBox', function(){ if((G.stuns||0)>0) throwStun(); else throwSmoke(); }); // tap the stun plate — no B key on phones
+      if(el('medBtn')) bindHold('medBtn', function(){ if(G.mode==='royale') applyPlate(); else useMedkit(); }); // tap MED — no H key on phones
       if(el('crouchBtn')) bindHold('crouchBtn', function(){ startCrouch(); }, function(){ G.crouch=false; });
       bindHold('weapBtn', function(){ switchWeapon(nextUnlockedWeapon(1)); });
       bindHold('streakBtnTouch', function(){ callAirstrike(); });

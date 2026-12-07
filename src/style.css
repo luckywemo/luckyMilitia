@@ -195,6 +195,7 @@
       .lbRow.you{border-color:var(--accent);background:rgba(255,143,18,.08);}
       .lbEmpty{color:var(--dim);font-size:12px;padding:14px;text-align:center;border:1px dashed rgba(255,255,255,.15);}
       #grenBtn{right:24px;bottom:196px;width:60px;height:60px;font-size:10px;}
+      #medBtn{right:24px;bottom:266px;width:60px;height:60px;font-size:10px;}
       #weapBtn{left:22px;bottom:216px;width:60px;height:60px;font-size:10px;}
       #streakBtnTouch{left:92px;bottom:216px;width:60px;height:60px;font-size:10px;}
       #crosshair{transition:transform .06s;}
@@ -1133,6 +1134,7 @@
       body.touch #adsBtn{right:calc(118px + var(--sar)) !important;bottom:calc(30px + var(--sab)) !important;width:50px;height:50px;font-size:9px;}
       body.touch #reloadBtn{right:calc(176px + var(--sar)) !important;bottom:calc(26px + var(--sab)) !important;width:48px;height:48px;font-size:8px;}
       body.touch #grenBtn{right:calc(84px + var(--sar)) !important;bottom:calc(122px + var(--sab)) !important;width:46px;height:46px;font-size:8px;}
+      body.touch #medBtn{right:calc(84px + var(--sar)) !important;bottom:calc(178px + var(--sab)) !important;width:46px;height:46px;font-size:8px;}
       /* stick — lighter translucency */
       body.touch #stickBase{background:rgba(10,14,16,.28);border:1.5px solid rgba(255,255,255,.22);}
       body.touch #stickKnob{background:rgba(242,237,227,.30);border:1.5px solid rgba(255,255,255,.4);}
@@ -1146,6 +1148,7 @@
       body.touch #ammoNum{font-size:26px;}
       body.touch #weaponIcon{font-size:12px;}
       body.touch #nadeBox{bottom:calc(106px + var(--sab)) !important;font-size:10px;padding:4px 9px;background:rgba(8,12,15,.5);}
+      body.touch #kitRow .kb{display:none;} /* keyboard hint — MED button covers it */
       /* slim top chrome */
       body.touch #compass{transform:translateX(-50%) scale(.82);transform-origin:top center;}
       body.touch #matchBar{transform:translateX(-50%) scale(.88);transform-origin:top center;}
