@@ -31,8 +31,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const lootQ = `(function(){var r=[];var L=(window.__lootPeek?__lootPeek():null);return L;})()`;
   // fallback: probe via __shotInfo drops + a fresh eval of the loot list if exposed
   console.log('drops A/B:', ra.drops, rb.drops);
-  // hurt B so a medkit would matter, then check kit regen state
-  await B.evaluate('__testHurt(40,5,5)');
+  // hurt B so a medkit would matter, then check kit regen state — stun the host's
+  // sim bots so the regen window isn't reset by incoming fire
+  await A.evaluate('__testStun(20)');
+  await B.evaluate('__testTp(-20,20,0)');
+  let wounded = false;
+  for (let i = 0; i < 20 && !wounded; i++) { wounded = await B.evaluate('__testWound(60)'); if (!wounded) await sleep(500); } // retry until B is alive to wound
+  await B.evaluate('__testProt(60)'); // block further damage — regen must still tick
   await sleep(500);
   const hp0 = await B.evaluate('__shotInfo().hp');
   await sleep(4500);

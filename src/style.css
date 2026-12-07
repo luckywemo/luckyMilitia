@@ -889,6 +889,7 @@
         #killfeed .kfItem:nth-child(n+3){display:none;}
         #healthNum{font-size:20px;} #ammoNum{font-size:26px;}
         #grenBtn{bottom:calc(150px + var(--sab)) !important;}
+        body.touch #medBtn{bottom:calc(206px + var(--sab)) !important;} /* keep stacked above frag if the frag override ever applies */
       }
     
       @media (max-width:360px){ .bootTop{gap:8px;} .bootBrand{min-width:0;gap:8px;} .bootBrandSub{letter-spacing:.14em;} .bootVer{font-size:9px;letter-spacing:.1em;padding:5px 7px;} }

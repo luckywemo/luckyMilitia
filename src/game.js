@@ -3913,7 +3913,7 @@
           if(G.mp&&NET.open){ var _recent=performance.now()-(G._netHurtT||-9e9)<3000;
             var _bk=G.lastAttackerBot, _bRecent=_bk&&_bk._mpId&&(performance.now()-(G.lastAttackT||-9e9)<3000)&&(!_recent||G.lastAttackT>G._netHurtT); // a fill bot's rounds land locally — no net 'hit' is involved
             _envD=!_recent&&!_bRecent;
-            NET.send({t:'dead',by:_bRecent?_bk._mpId:(_recent?(G._netKiller||0):0),byS:_bRecent?_bk._mpSide:(_recent?G._netKillerSide:null),byN:_bRecent?(String(_bk.name||'').replace(/^\[SQD\] /,'')||null):(_recent?G._netKillerName:null),head:!_bRecent&&!!(_recent&&G._netHead)}); } // only attribute to a hit that landed in the last 3s — falls/env deaths don't credit stale killers; byS keeps the frag scored, byN keeps the feed named, even if the killer's id is already gone
+            NET.send({t:'dead',by:_bRecent?_bk._mpId:(_recent?(G._netKiller||0):0),byS:_bRecent?_bk._mpSide:(_recent?G._netKillerSide:null),byN:_bRecent?(String(_bk.name||'').replace(/^\[SQD\] /,'')||null):(_recent?G._netKillerName:null),head:!_bRecent&&!!(_recent&&G._netHead),p:[+player.pos.x.toFixed(2),+player.pos.z.toFixed(2)]}); } // only attribute to a hit that landed in the last 3s — falls/env deaths don't credit stale killers; byS keeps the frag scored, byN keeps the feed named, p keeps the kit drop at the exact corpse spot, even if the killer's id is already gone
           if(!G.firstBloodDone){ G.firstBloodDone=true; centerMessage('ENEMY FIRST BLOOD',1500); }
           if(G.mode==='ctf'&&CTF&&CTF.r.carrier==='p') flagDrop(CTF.r,player.pos.x,player.pos.z);
           if(G.mode==='royale'){
@@ -3946,9 +3946,10 @@
           pips[i].classList.toggle('on',left>=50); pips[i].classList.toggle('part',left>0&&left<50); pips[i].style.setProperty('--p',(left/50*100)+'%'); }
         var pn=document.getElementById('plateNum'); if(pn) pn.textContent='PLATES ×'+player.plates+(isTouch?' [MED]':' [H]');
         var cn=document.getElementById('cashNum'); if(cn) cn.textContent='$'+G.cash;
+        updateKitHUD(); // touch MED button mirrors the plate count
       }
       function applyPlate(){
-        if(G.mode!=='royale' || G.state!=='playing' || G.respawnT>0 || G.dropping || G.gulag==='wait') return;
+        if(G.mode!=='royale' || G.state!=='playing' || G.respawnT>0 || G.dropping || G.gulag==='wait' || G.paused) return;
         if(player.plates<=0){ feedMsg('<b>NO PLATES</b> — loot them or buy at a station'); return; }
         if(player.armor>=150){ feedMsg('<b>ARMOR FULL</b>'); return; }
         player.plates--; player.armor=Math.min(150,player.armor+50);
@@ -4396,7 +4397,8 @@
         for(var i=0;i<pts.length&&picked.length<3;i++){ var an=Math.atan2(pts[i].z-cz,pts[i].x-cx),ok=true;
           for(var j=0;j<picked.length;j++){ var bn=Math.atan2(picked[j].z-cz,picked[j].x-cx),dd=Math.abs(an-bn); dd=Math.min(dd,Math.PI*2-dd); if(dd<0.9){ ok=false; break; } }
           if(ok) picked.push(pts[i]); }
-        picked.forEach(function(sp){ addLoot('medstn',sp.x,sp.z); });
+        picked.forEach(function(sp){ var dx=cx-sp.x, dz=cz-sp.z, dl=Math.hypot(dx,dz)||1;
+          addLoot('medstn',sp.x+dx/dl*1.5,sp.z+dz/dl*1.5); }); // nudge off the spawn point — bots spawn exactly on these coords
       }
       var nearWeap=null;
       function takeWeapPickup(){ if(!nearWeap) return; var it=nearWeap; nearWeap=null;
@@ -5681,7 +5683,9 @@
           var vname=vb?vb.name:'fighter', kname=(m.by===NET.id)?'You':(kb?kb.name:(m.byN||'Hostile'));
           NET.lastFeed=kname+' ▸ AR ▸ '+vname+(m.head?' · HEADSHOT':'');
           killfeed(kname+' <b>▸ AR ▸</b> <em>'+vname+'</em>'+(m.head?' · HEADSHOT':''));
-          if(vb){ vb.dead=true; vb.fallT=0.55; vb.hp=0; dropMedkitAt(vb.npT?vb.npT.x:vb.pos.x, vb.npT?vb.npT.z:vb.pos.z); } // corpse drops a kit — same deterministic pos on every client
+          if(vb){ vb.dead=true; vb.fallT=0.55; vb.hp=0; }
+          var _dx=(m.p&&m.p.length===2)?+m.p[0]||0:(vb?(vb.npT?vb.npT.x:vb.pos.x):NaN), _dz=(m.p&&m.p.length===2)?+m.p[1]||0:(vb?(vb.npT?vb.npT.z:vb.pos.z):NaN);
+          if(isFinite(_dx)&&isFinite(_dz)) dropMedkitAt(_dx,_dz); // corpse drops a kit — wire pos is identical on every client, even if the rig is already gone
           if(m.by===NET.id){ G.kills++; G.streak++; G.bestStreak=Math.max(G.bestStreak,G.streak); G.score+=m.head?150:100;
             scoreNum.textContent=G.score; killNum.textContent=G.kills+' ELIMINATIONS';
             hitmark.classList.remove('pop','head'); void hitmark.offsetWidth; hitmark.classList.add('pop','kill'); sKill();
@@ -6829,7 +6833,7 @@
                 var _kby=(performance.now()-(_mb._mpKillerT||0)<4000)?(_mb._mpKillerId||0):0;
                 var _kbR=(_kby&&_kby!==NET.id)?NET.remotes[_kby]:null;
                 var _kbS=_kby===NET.id?NET.team:(_kbR?(_kbR._pinfo?_kbR._pinfo.team:(_kbR._mpSide!=null?_kbR._mpSide:null)):(_mb._mpKillerS!=null?_mb._mpKillerS:null)); // killer's server side — keeps the frag scored if its id is already gone from the room
-                NET.send({t:'bdead',id:_bid,by:_kby,byS:_kbS,byN:_kby===NET.id?null:(_kbR?(_kbR.name||null):null)}); (NET.botIdQ[_mb._mpSide]=NET.botIdQ[_mb._mpSide]||[]).push(_bid); // recycled id revives the remote rig on respawn
+                NET.send({t:'bdead',id:_bid,by:_kby,byS:_kbS,byN:_kby===NET.id?null:(_kbR?(_kbR.name||null):null),p:[+_mb.pos.x.toFixed(2),+_mb.pos.z.toFixed(2)]}); (NET.botIdQ[_mb._mpSide]=NET.botIdQ[_mb._mpSide]||[]).push(_bid); // recycled id revives the remote rig on respawn
                 delete NET.myBots[_bid]; delete NET.remotes[_bid]; mpFillSoon(); } continue; } // fill is the only spawner in MP — the dead slot respawns through it
             _bs=_bs||{}; _bs[_bid]={p:[+_mb.pos.x.toFixed(2),+(_mb.pos.y||0).toFixed(2),+_mb.pos.z.toFixed(2)],yaw:+(_mb.aimYaw||_mb.bodyYaw||0).toFixed(3),pitch:0,hp:Math.max(0,_mb.hp|0)}; }
           if(_bs) NET.send({t:'bs',s:_bs}); }
@@ -7306,7 +7310,10 @@
               return JSON.stringify({ax:[+ax.x.toFixed(2),+ax.y.toFixed(2),+ax.z.toFixed(2)],want:[+(BT.x-gp.x).toFixed(1),+(BT.y+1.3-gp.y).toFixed(1),+(BT.z-gp.z).toFixed(1)],gw:+(u.gw||0).toFixed(2),lq:[+b.quaternion.x.toFixed(2),+b.quaternion.y.toFixed(2),+b.quaternion.z.toFixed(2),+b.quaternion.w.toFixed(2)],yaw:+m.bodyYaw.toFixed(2)}); };
             window.__testTp=function(x,z,yaw){ player.pos.set(x,0,z); player.yaw=yaw||0; };
             window.__testGod=function(on){ player.hp=on?9999:100; updateHealthHUD(); }; // tracking probes: fill bots must not frag the subject mid-poll
-            window.__testHurt=function(dmg,dx,dz){ damagePlayer(dmg||10,{x:player.pos.x+(dx||5),y:player.y+1.4,z:player.pos.z+(dz||0)}); return document.querySelectorAll('.hdW.on').length; };
+            window.__testStun=function(s){ for(var i=0;i<bots.length;i++) bots[i].stunT=s||8; }; // freeze this client's sim bots — regen probes need a quiet window
+            window.__testProt=function(s){ G.spawnProt=s||60; }; // damagePlayer no-ops while protected; regen still ticks — isolates the heal check from stray hits
+            window.__testHurt=function(dmg,dx,dz){ G.spawnProt=0; damagePlayer(dmg||10,{x:player.pos.x+(dx||5),y:player.y+1.4,z:player.pos.z+(dz||0)}); return document.querySelectorAll('.hdW.on').length; };
+            window.__testWound=function(hp){ if(G.state!=='playing'||G.respawnT>0||player.hp<=0) return false; player.hp=Math.min(hp||60,player.hp); G.lastHurtT=performance.now(); updateHealthHUD(); return true; }; // deterministic wound for regen probes — bypasses damage guards but stamps lastHurtT like a real hit
             window.__soldier=function(){ return {gltf:!!SOLDIER.gltf, loading:SOLDIER.loading, clips:Object.keys(SOLDIER.clips).length, parts:!!SOLDIER.parts, gunInfo:SOLDIER.gunInfo?Object.keys(SOLDIER.gunInfo):null, extra:SOL_EXTRA.map(function(d){return {url:d.url.split('/').pop(), gltf:!!d.dst.gltf, needGun:!!d.dst.needGun, h:d.dst._h||0};})}; };
             window.__lookMod=function(ri,ox,oz,aim){ var m=null,b,i;
               if(ri!=null&&SOL_EXTRA[ri]&&SOL_EXTRA[ri].dst.gltf){ for(i=0;i<bots.length;i++){ b=bots[i]; if(!b.dead){ removeBotMesh(b); b.mesh=makeModelBot(SOL_EXTRA[ri].dst); scene.add(b.mesh); b.mesh.position.copy(b.pos); m=b; break; } } }

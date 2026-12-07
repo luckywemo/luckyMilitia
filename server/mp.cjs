@@ -110,7 +110,7 @@ module.exports = function attachMP(server) {
       } else if (m.t === 'bdead' && typeof m.id === 'string') {
         // host reports a sim bot's death — everyone else marks the rig + scores it
         const b = room.bots.get(m.id);
-        if (b && b.host === me.id) bcast(room, { t: 'dead', id: b.id, by: (typeof m.by === 'string' && room.bots.has(m.by)) ? m.by : (+m.by || 0), head: !!m.head, bot: 1, byS: (m.byS === 0 || m.byS === 1) ? m.byS : null, byN: typeof m.byN === 'string' ? m.byN.slice(0, 24) : null }, ws);
+        if (b && b.host === me.id) bcast(room, { t: 'dead', id: b.id, by: (typeof m.by === 'string' && room.bots.has(m.by)) ? m.by : (+m.by || 0), head: !!m.head, bot: 1, byS: (m.byS === 0 || m.byS === 1) ? m.byS : null, byN: typeof m.byN === 'string' ? m.byN.slice(0, 24) : null, p: Array.isArray(m.p) && m.p.length === 2 ? m.p.map(v => (Number.isFinite(+v) ? +v : 0)) : null }, ws);
       } else if (m.t === 'bs' && m.s && typeof m.s === 'object') {
         // host's per-frame bot states — same shape as 's' but keyed by bot id
         for (const bid in m.s) {
@@ -145,7 +145,7 @@ module.exports = function attachMP(server) {
       } else if (m.t === 'dead') {
         // victim self-reports death — everyone marks the rig + killfeed
         console.log('mp: ' + me.name + ' died (by ' + (m.by || 0) + ') in ' + room.key);
-        bcast(room, { t: 'dead', id: me.id, by: (typeof m.by === 'string' && room.bots.has(m.by)) ? m.by : (+m.by || 0), head: !!m.head, byS: (m.byS === 0 || m.byS === 1) ? m.byS : null, byN: typeof m.byN === 'string' ? m.byN.slice(0, 24) : null }, ws);
+        bcast(room, { t: 'dead', id: me.id, by: (typeof m.by === 'string' && room.bots.has(m.by)) ? m.by : (+m.by || 0), head: !!m.head, byS: (m.byS === 0 || m.byS === 1) ? m.byS : null, byN: typeof m.byN === 'string' ? m.byN.slice(0, 24) : null, p: Array.isArray(m.p) && m.p.length === 2 ? m.p.map(v => (Number.isFinite(+v) ? +v : 0)) : null }, ws);
       }
       } catch (e) { /* one bad frame must never kill the process */ }
     });
