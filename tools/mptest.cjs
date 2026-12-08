@@ -77,7 +77,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // teleport A to a distinctive spot — B's remote rig must track it
   let okAB = false, okBA = false;
   const t0 = Date.now();
-  while (Date.now() - t0 < 15000 && !(okAB && okBA)) {
+  while (Date.now() - t0 < 60000 && !(okAB && okBA)) { // headless evals crawl — each iteration is ~4 slow round-trips
     await A.evaluate('__testTp(5,5,0.5)').catch(() => {});
     await B.evaluate('__testTp(-8,-6,-2.0)').catch(() => {}); // fill bots can frag mid-probe — re-land on respawn
     const na = await A.evaluate('__net()'), nb = await B.evaluate('__net()');

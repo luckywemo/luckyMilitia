@@ -115,14 +115,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // P3 — clear the rest of wave 1 → wave 2 rolls on host, mirrors to guest
   let hostWave2 = false, guestWave2 = false;
   {
-    const sims1 = ((await HOST.evaluate('__net()')).remotes || []).filter(r => typeof r.id === 'string' && !r.dead);
-    for (const s of sims1) {
-      for (let i = 0; i < 10; i++) {
-        await HOST.evaluate('__mpShootAt(' + JSON.stringify(s.id) + ')');
-        const cur = ((await HOST.evaluate('__net()')).remotes.find(r => r.id === s.id) || {});
-        if (cur.dead) break;
-        await sleep(250);
+    for (let pass = 0; pass < 6; pass++) { // spawnQ drains 1 sim/frame — a queued sim can land after the first sweep; re-sweep until none alive
+      const sims1 = ((await HOST.evaluate('__net()')).remotes || []).filter(r => typeof r.id === 'string' && !r.dead);
+      if (!sims1.length && pass > 0) break;
+      for (const s of sims1) {
+        for (let i = 0; i < 10; i++) {
+          await HOST.evaluate('__mpShootAt(' + JSON.stringify(s.id) + ')');
+          const cur = ((await HOST.evaluate('__net()')).remotes.find(r => r.id === s.id) || {});
+          if (cur.dead) break;
+          await sleep(250);
+        }
       }
+      await sleep(1200); // let the drain catch up before re-snapshotting
     }
     console.log('after clear — host remotes', JSON.stringify((await HOST.evaluate('__net()')).remotes.map(r => r.id + ':' + (r.dead ? 'D' : 'A') + ':' + r.hp)), '| alive', await HOST.evaluate('__shotInfo().alive'));
     const t2 = Date.now();

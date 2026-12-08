@@ -3283,11 +3283,44 @@
         if(b.fallT<-3.6) b.mesh.position.y=Math.max(-0.4, b.mesh.position.y-dt*0.4);
         return b.fallT<=-4.6;
       }
+      var spawnLastUse=[];
+      function hostileDist(pt,team){ // min distance from pt to entities hostile to `team` — local player is always team 0 in rig-space, so only non-0 spawns treat the player as hostile
+        var nd=1e9;
+        for(var i=0;i<bots.length;i++){ var bb=bots[i]; if(bb.dead||bb.team===team) continue; var d=Math.hypot(bb.pos.x-pt.x,bb.pos.z-pt.z); if(d<nd) nd=d; }
+        if(team!==0){ var dp=Math.hypot(player.pos.x-pt.x,player.pos.z-pt.z); if(dp<nd) nd=dp; }
+        return nd;
+      }
+      /* Shared spawn scorer — every spawn path (player spawn/respawn, wave/team bots) goes
+         through this so nothing lands at a predictable point: distance to hostiles, an 8s
+         recency fade on used points, a hard penalty when an enemy is standing on it, and a
+         weighted-random pick among the top-3. Determinism was the spawn-camping bug. */
+      function pickSpawn(team,half){ // half 'plus'|'minus'|null → restrict to a z-side
+        var now=performance.now(), scored=[];
+        for(var i=0;i<spawnPoints.length;i++){
+          var q=spawnPoints[i];
+          if(half==='plus'&&q.z<=0) continue;
+          if(half==='minus'&&q.z>=0) continue;
+          var nd=hostileDist(q,team), s=Math.min(nd,60);
+          var ago=now-(spawnLastUse[i]||-1e9);
+          if(ago<8000) s*=Math.max(0,ago/8000);
+          if(nd<15) s*=0.15;
+          scored.push({i:i,s:s});
+        }
+        if(!scored.length) return spawnPoints[(Math.random()*spawnPoints.length)|0];
+        scored.sort(function(a,b){ return b.s-a.s; });
+        var top=scored.slice(0,3), tot=0;
+        for(i=0;i<top.length;i++) tot+=Math.max(top[i].s,0.01);
+        var r=Math.random()*tot;
+        for(i=0;i<top.length;i++){ r-=Math.max(top[i].s,0.01); if(r<=0) break; }
+        var pk=top[Math.min(i,top.length-1)];
+        spawnLastUse[pk.i]=now;
+        return spawnPoints[pk.i];
+      }
       function spawnBot(wave, team){
         if(G.mp&&!mpIsHost()) return; // guests never sim — every MP bot lives on the host's client and arrives as a rig
         if(team===undefined) team=ffaLike()? 100+(++botSeq) : 1;
-        var sp=null, best=-1, pool=spawnPoints;
-        if(teamMode()){ pool=spawnPoints.filter(function(q){ return team===0? q.z>0 : q.z<0; }); sp=pool[(Math.random()*pool.length)|0]; }
+        var sp=null, pool=spawnPoints;
+        if(teamMode()){ sp=pickSpawn(team, team===0?'plus':'minus'); }
         else if(G.mode==='royale'){
           // BR drop: fighters land spread out — keep a gap from other live bots so
           // they don't spawn in a huddle and annihilate each other in seconds
@@ -3300,10 +3333,7 @@
           if(!pool.length) pool=spawnPoints;
           sp=pool[(Math.random()*pool.length)|0];
         }
-        else for(var i=0;i<spawnPoints.length;i++){
-          var d=spawnPoints[i].distanceTo(player.pos);
-          if(d>best && Math.random()<0.8){ best=d; sp=spawnPoints[i]; }
-        }
+        else sp=pickSpawn(team,null);
         sp = sp || spawnPoints[(Math.random()*spawnPoints.length)|0];
         var _sr=pickSolRig();
         if(_sr&&_sr.needGun&&!OPB.guns.rifle) _sr=null; // wrist-attach rigs need the OPB rifle — don't spawn a bare-handed fighter
@@ -5573,16 +5603,15 @@
         valley:{id:'valley',name:'The Valley',desc:'Farmland battlefield — village block, crop fields, barn loft, hilltop radar site',env:'farmland',time:'afternoon',weather:'clear',size:[130,130],players:'8-16',modes:['royale','tdm','duel'],sky:0xa2d0f0,skyTop:0x3a86cc,skyBot:0xeef0d8,fog:0xd4e2d0,fogFar:190,sun:0xfff2d0,sunI:2.2,hemi:1.15,exp:1.12,label:'THE VALLEY',groundCol:0x8aa860,cloud:0.5,bounds:[-64,-64,64,64],spawn:[0,55],skyTex:'kloppenheim',amb:'wind',sight:58,zoneR:62},
         region:{id:'region',name:'Region Zero',desc:'Battle royale region — seven named locations over 240m of terrain: Depot, Village, Radar Hill, Lumber Mill, Airfield, Quarry, Checkpoint',env:'region',time:'afternoon',weather:'clear',size:[240,240],players:'8-16',modes:['royale','tdm','dom'],sky:0x9eccee,skyTop:0x3a86cc,skyBot:0xe8eeda,fog:0xcfe0d2,fogFar:215,sun:0xfff2d0,sunI:2.15,hemi:1.14,exp:1.1,label:'REGION ZERO',groundCol:0x8aa860,cloud:0.55,bounds:[-120,-120,120,120],spawn:[0,110],skyTex:'kloppenheim',amb:'wind',sight:64,zoneR:108}
       };
-      function playerSpawnPos(){ var s=(MAPCFG[pickMap]&&MAPCFG[pickMap].spawn)||[0,24]; if(G.mp&&NET.team===1) return [s[0],-s[1]]; return s; }
-      function playerRespawnPos(){ // respawns pick the spawn with the most breathing room — same fixed point every death is a spawn-camp invitation
-        var pool=spawnPoints;
-        if(G.mp) pool=spawnPoints.filter(function(q){ return NET.team===0? q.z>0 : q.z<0; });
-        if(!pool||!pool.length) pool=spawnPoints;
-        var best=null, bestD=-1;
-        for(var i=0;i<pool.length;i++){ var nd=1e9;
-          for(var j=0;j<bots.length;j++){ var bb=bots[j]; if(bb.dead||bb.team===0) continue; var d=bb.pos.distanceTo(pool[i]); if(d<nd) nd=d; }
-          if(nd>bestD){ bestD=nd; best=pool[i]; } }
-        return best?[best.x,best.z]:playerSpawnPos(); }
+      function playerSpawnPos(){
+        var s=(MAPCFG[pickMap]&&MAPCFG[pickMap].spawn)||[0,24]; if(G.mp&&NET.team===1) s=[s[0],-s[1]];
+        if(teamMode()||G.mp){ var sp=pickSpawn(0, s[1]<0?'minus':'plus'); if(sp) return [sp.x+(Math.random()*3-1.5),sp.z+(Math.random()*3-1.5)]; }
+        return s;
+      }
+      function playerRespawnPos(){ // scored pick — farthest point every time was still a camp-able constant
+        var half=teamMode()?((G.mp&&NET.team===1)?'minus':'plus'):(G.mp?(NET.team===1?'minus':'plus'):null);
+        var sp=pickSpawn(0,half);
+        return sp?[sp.x+(Math.random()*3-1.5),sp.z+(Math.random()*3-1.5)]:playerSpawnPos(); }
       /* Map validation — spec §14: run after applyMap against live colliders/spawns/waypoints.
          Returns a list of problems; empty = map is playable. */
       function validateMap(key){
@@ -5632,7 +5661,7 @@
 
       /* ================= Game flow ================= */
       function resetGame(){
-        G.matchId=(G.matchId||0)+1; spawnQ.length=0; // epoch bump — stale respawn timers queued by the previous match die with it
+        G.matchId=(G.matchId||0)+1; spawnQ.length=0; spawnLastUse.length=0; // epoch bump — stale respawn timers queued by the previous match die with it
         for(var i=0;i<bots.length;i++) removeBotMesh(bots[i]); clearTags(); clearCTF(); clearPractice(); clearMissionProps();
         bots.length=0;
         for(var _rid in NET.remotes){ var _rb=NET.remotes[_rid]; delete NET.remotes[_rid]; if(_rb&&_rb._pinfo) spawnNetBot(_rb._pinfo); } // remote humans survive a mid-match restart — respawn their rigs fresh
@@ -7575,6 +7604,7 @@
               playerShoot(performance.now()+1000);
               return {rayHit:!!_ht.bot,rayHead:!!_ht.head,rayDist:+_ht.dist.toFixed(1),rig:[+b.pos.x.toFixed(1),+b.pos.z.toFixed(1)],rigHp:b.hp,myHp:player.hp,spawnProtB:null}; };
             window.__mpProbe=function(){ return {hp:player.hp,prot:G.spawnProt,respawnT:G.respawnT,state:G.state}; };
+            window.__spawnProbe=function(n){ var out=[]; for(var i=0;i<(n||6);i++){ var p=playerRespawnPos(); out.push([Math.round(p[0]),Math.round(p[1])]); } return out; }; // N hypothetical respawns — recency fade should make them differ
             window.__testHeli=function(){ G.heliT=42; G.heliUsed=true; };
             window.__testWeap=function(k){ try{ switchWeapon(k,true); }catch(e){} };
             window.__gun=function(){ var u=gun.userData, kids=gun.children.filter(function(c){return c.visible;}).length; return {glbW:u.glbW, glb:!!u.glb, kids:kids, hr:u.handR?u.handR.position.toArray().map(function(v){return +v.toFixed(2);}):null, hrV:!!(u.handR&&u.handR.visible), hl:u.handL?u.handL.position.toArray().map(function(v){return +v.toFixed(2);}):null, hlV:!!(u.handL&&u.handL.visible)}; };
