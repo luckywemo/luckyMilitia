@@ -29,7 +29,7 @@ module.exports = function attachMP(server) {
     const s = JSON.stringify(o);
     room.players.forEach(p => { try { if (p.ws !== except && p.ws.readyState === 1) p.ws.send(s); } catch (e) {} }); // socket can close between the readyState check and the send — never let it kill the process
   }
-  function pub(p) { return { id: p.id, name: p.name, char: p.char, weap: p.weap, team: p.team, last: p.last, ready: !!p.ready }; }
+  function pub(p) { return { id: p.id, name: p.name, char: p.char, weap: p.weap, team: p.team, lv: p.lv || 1, sr: p.sr || 0, last: p.last, ready: !!p.ready }; }
 
   // everyone in the lobby ready (>=2) → one synced start so the whole room drops together
   function maybeStart(room) {
@@ -66,6 +66,8 @@ module.exports = function attachMP(server) {
           char: String(m.char || 'op').slice(0, 24),
           weap: String(m.weap || 'm4').slice(0, 16),
           team,
+          lv: Math.max(1, +m.lv | 0) || 1,
+          sr: Math.max(0, +m.sr | 0) || 0,
           last: null,
           ready: false,
         };
@@ -160,6 +162,19 @@ module.exports = function attachMP(server) {
         // host's co-op wave tick + squad wipe — everyone else mirrors the state
         let host = Infinity; room.players.forEach(p => { if (p.id < host) host = p.id; });
         if (me.id === host) bcast(room, { t: 'wave', n: +m.n | 0, lost: !!m.lost }, ws);
+      } else if (m.t === 'score') {
+        // host's periodic scoreboard sync — absolute side kills + clock + overtime + kill ledger.
+        // Guests adopt it, so every client hits the cap / horn on the same numbers.
+        let host = Infinity; room.players.forEach(p => { if (p.id < host) host = p.id; });
+        if (me.id === host) {
+          const kb = {}; if (m.kb && typeof m.kb === 'object') for (const id in m.kb) { const v = +m.kb[id] | 0; if (v > 0 && v < 100) kb[id] = v; }
+          bcast(room, { t: 'score', k: Array.isArray(m.k) ? m.k.slice(0, 2).map(v => Math.max(0, +v | 0)) : [0, 0], time: Math.max(0, +m.time || 0), ot: !!m.ot, kb }, ws);
+        }
+      } else if (m.t === 'over') {
+        // host calls the match — everyone ends on the same verdict.
+        // w = winning side (0/1), -1 = nobody wins (coop wipe); pid = duel winner's player id
+        let host = Infinity; room.players.forEach(p => { if (p.id < host) host = p.id; });
+        if (me.id === host) bcast(room, { t: 'over', w: (m.w === -1 || m.w === 0 || m.w === 1) ? m.w : null, pid: Number.isFinite(+m.pid) && +m.pid > 0 ? +m.pid : null }, ws);
       } else if (m.t === 'stn' || m.t === 'smk' || m.t === 'boom' || m.t === 'emp') {
         // tactical fx — detonation is sender-authoritative; every client replays it locally
         // so the sim host's real bots get stunned / smoked / jammed, not just rigs
