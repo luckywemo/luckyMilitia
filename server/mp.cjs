@@ -72,7 +72,7 @@ module.exports = function attachMP(server) {
           ready: false,
         };
         room.players.set(me.id, me);
-        send(ws, { t: 'welcome', v: 2, id: me.id, team: me.team, map: room.map, mode: room.mode, phase: room.phase, players: [...room.players.values()].map(pub), bots: [...room.bots.values()].map(botPub) });
+        send(ws, { t: 'welcome', v: 3, id: me.id, team: me.team, map: room.map, mode: room.mode, phase: room.phase, players: [...room.players.values()].map(pub), bots: [...room.bots.values()].map(botPub) });
         bcast(room, { t: '+p', p: pub(me) }, ws);
         console.log('mp: ' + me.name + ' joined ' + room.key + ' (' + room.players.size + ' players)');
         return;
@@ -175,6 +175,11 @@ module.exports = function attachMP(server) {
         // w = winning side (0/1), -1 = nobody wins (coop wipe); pid = duel winner's player id
         let host = Infinity; room.players.forEach(p => { if (p.id < host) host = p.id; });
         if (me.id === host) bcast(room, { t: 'over', w: (m.w === -1 || m.w === 0 || m.w === 1) ? m.w : null, pid: Number.isFinite(+m.pid) && +m.pid > 0 ? +m.pid : null }, ws);
+      } else if (m.t === 'rank') {
+        // post-match badge refresh — clients announce lv/sr after a game so remote
+        // scoreboards and killcams don't show stale ranks all session
+        me.lv = Math.max(1, +m.lv | 0) || 1; me.sr = Math.max(0, +m.sr | 0) || 0;
+        bcast(room, { t: 'rank', id: me.id, lv: me.lv, sr: me.sr }, ws);
       } else if (m.t === 'stn' || m.t === 'smk' || m.t === 'boom' || m.t === 'emp') {
         // tactical fx — detonation is sender-authoritative; every client replays it locally
         // so the sim host's real bots get stunned / smoked / jammed, not just rigs

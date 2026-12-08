@@ -3943,7 +3943,7 @@
           else { if(_dkDrop) dropMedkitAt(player.pos.x,player.pos.z); if(G.mode==='kc') dropTag(player.pos.x,player.pos.z,true); else if(G.mode==='ffa'){ var la=G.lastAttackerBot; if(la){ la.kills=(la.kills||0)+1; G.enemyKills=Math.max(G.enemyKills,la.kills); } } else if(G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf'){ if(!_envD) G.enemyKills++; } if(G.mp&&+_byW>0){ (NET.killsBy=NET.killsBy||{})[_byW]=(NET.killsBy[_byW]||0)+1; } // my own 'dead' never echoes — log my killer locally so the host's ledger stays true
             var tr2=document.getElementById('teamRedNum'); if(tr2) tr2.textContent=G.enemyKills; killfeed('<em>'+G.lastAttackerName+'</em> <b>▸ AR ▸</b> You');
             var _cap=(G.mode==='tdm' && G.enemyKills>=(G.mp&&NET.mode==='duel'?20:40)) || (G.mode==='duel' && G.enemyKills>=10) || (G.mode==='ffa' && G.enemyKills>=30);
-            if(_cap){ if(!G.mp) endGame(false); else if(mpIsHost()){ var _wp=null; if(NET.mode==='duel'){ for(var _wi2=0;_wi2<NET.roster.length;_wi2++){ var _wp2=NET.roster[_wi2]; if(_wp2&&_wp2.id!==NET.id){ _wp=_wp2.id; break; } } mpEndMatch(null,_wp||(+_byW>0?+_byW:null)); } else mpEndMatch(1-NET.team); } // host dies to a cap frag → call it; guests wait one packet for 'over'
+            if(_cap){ if(!G.mp||NET.serverV<3||!NET.scoreSeen) endGame(false); else if(mpIsHost()){ var _wp=null; if(NET.mode==='duel'){ for(var _wi2=0;_wi2<NET.roster.length;_wi2++){ var _wp2=NET.roster[_wi2]; if(_wp2&&_wp2.id!==NET.id){ _wp=_wp2.id; break; } } mpEndMatch(null,_wp||(+_byW>0?+_byW:null)); } else mpEndMatch(1-NET.team); } // host dies to a cap frag → call it; guests wait one packet for 'over'
               else { centerMessage('ELIMINATED — RESPAWNING',1400); G.respawnT=1.6; showDeath(); } } // guest at cap — the verdict arrives on the wire
             else { centerMessage('ELIMINATED — RESPAWNING',1400); G.respawnT=1.6; showDeath(); } }
         }
@@ -5697,17 +5697,20 @@
           })();
         } else openSock();
       }
-      function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; NET.ready=false; NET.joinSeq++; var r=el('mpRoom'); if(r) r.style.display='none';
+      function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; NET.ready=false; NET.scoreSeen=false; NET.joinSeq++; var r=el('mpRoom'); if(r) r.style.display='none';
         if(NET.ws){ try{ NET.ws.onclose=null; NET.ws.onmessage=null; NET.ws.onopen=null; NET.ws.close(); }catch(e){} NET.ws=null; }
         for(var id in NET.remotes) netDrop(id);
         if(NET.fillT){ clearTimeout(NET.fillT); NET.fillT=0; }
         NET.myBots={}; NET.botIdQ={0:[],1:[]}; NET.roomBots=[]; NET.pendingFill=[0,0]; }
       function netMsg(m){
         NET.log=(NET.log||[]); NET.log.push(m.t); if(NET.log.length>30) NET.log.shift();
-        if(m.t==='welcome'){ for(var _w in NET.remotes) netDrop(_w); NET.id=m.id; NET.team=m.team; NET.ready=false; NET.serverV=+m.v||0; NET.mode=(m.mode==='duel'||m.mode==='coop')?m.mode:'tdm'; mpCardState('FIND A ROOM');
+        if(m.t==='welcome'){ for(var _w in NET.remotes) netDrop(_w); NET.id=m.id; NET.team=m.team; NET.ready=false; NET.serverV=+m.v||0; NET.scoreSeen=false; NET.mode=(m.mode==='duel'||m.mode==='coop')?m.mode:'tdm'; mpCardState('FIND A ROOM');
           NET.myBots={}; NET.botIdQ={0:[],1:[]}; NET.roomBots=(m.bots||[]).slice(); // late joiners inherit the room's fill bots
           pickMode='tdm'; pickDiff='regular'; pickMap=m.map||pickMap; NET.roomMap=m.map||'yard';
           NET.roster=(m.players||[]).slice(); mpRoomShow(); return; }
+        if(m.t==='rank'){ for(var _rk=0;_rk<NET.roster.length;_rk++){ if(NET.roster[_rk].id===m.id){ NET.roster[_rk].lv=+m.lv||1; NET.roster[_rk].sr=+m.sr|0; break; } }
+          var _rrb=NET.remotes[m.id]; if(_rrb&&_rrb._pinfo){ _rrb._pinfo.lv=+m.lv||1; _rrb._pinfo.sr=+m.sr|0; } // mid-session promotion — badge stays fresh on every screen
+          if(NET.inRoom) mpRoomRender(); return; }
         if(NET.inRoom){ // waiting lobby — roster msgs update the list, everything else waits for deploy
           if(m.t==='+p'&&m.p&&m.p.id!==NET.id){ if(!NET.roster.some(function(r){return r.id===m.p.id})) NET.roster.push(m.p); mpRoomRender(); }
           else if(m.t==='-p'){ NET.roster=NET.roster.filter(function(r){return r.id!==m.id}); mpRoomRender(); }
@@ -5761,11 +5764,11 @@
             hitmark.classList.remove('pop','head'); void hitmark.offsetWidth; hitmark.classList.add('pop','kill'); sKill();
             feedMsg((m.head?'<b>HEADSHOT</b> +150':'Elimination <b>+100</b>')+' &nbsp;·&nbsp; '+G.kills+' total');
             if(NET.mode==='duel'){ var _tb6=document.getElementById('teamBlueNum'); if(_tb6) _tb6.textContent=G.kills; if(G.kills>=20&&!G.mp) endGame(true); }
-            else if(vb&&vb.team===1){ G.teamKills++; var tb=document.getElementById('teamBlueNum'); if(tb) tb.textContent=G.teamKills; if(G.teamKills>=40&&NET.mode!=='coop'){ if(!G.mp) endGame(true); else if(mpIsHost()) mpEndMatch(NET.team); } } } // co-op's win is the clock, not a kill cap — the horde counter is flavor
-          else if(vb&&vb.team===0&&kbt===1){ G.enemyKills++; var tr3=document.getElementById('teamRedNum'); if(tr3) tr3.textContent=G.enemyKills; if(G.enemyKills>=40&&NET.mode!=='coop'){ if(!G.mp) endGame(false); else if(mpIsHost()) mpEndMatch(1-NET.team); } } // enemy fragged my teammate — a fall/env death (by=0) scores nobody
-          else if(vb&&vb.team===1&&kbt===0){ G.teamKills++; var tb3=document.getElementById('teamBlueNum'); if(tb3) tb3.textContent=G.teamKills; if(G.teamKills>=40&&NET.mode!=='coop'){ if(!G.mp) endGame(true); else if(mpIsHost()) mpEndMatch(NET.team); } } // a teammate fragged an enemy — counts on every client
+            else if(vb&&vb.team===1){ G.teamKills++; var tb=document.getElementById('teamBlueNum'); if(tb) tb.textContent=G.teamKills; if(G.teamKills>=40&&NET.mode!=='coop'){ if(!G.mp||NET.serverV<3||!NET.scoreSeen) endGame(true); else if(mpIsHost()) mpEndMatch(NET.team); } } } // co-op's win is the clock, not a kill cap — the horde counter is flavor
+          else if(vb&&vb.team===0&&kbt===1){ G.enemyKills++; var tr3=document.getElementById('teamRedNum'); if(tr3) tr3.textContent=G.enemyKills; if(G.enemyKills>=40&&NET.mode!=='coop'){ if(!G.mp||NET.serverV<3||!NET.scoreSeen) endGame(false); else if(mpIsHost()) mpEndMatch(1-NET.team); } } // enemy fragged my teammate — a fall/env death (by=0) scores nobody
+          else if(vb&&vb.team===1&&kbt===0){ G.teamKills++; var tb3=document.getElementById('teamBlueNum'); if(tb3) tb3.textContent=G.teamKills; if(G.teamKills>=40&&NET.mode!=='coop'){ if(!G.mp||NET.serverV<3||!NET.scoreSeen) endGame(true); else if(mpIsHost()) mpEndMatch(NET.team); } } // a teammate fragged an enemy — counts on every client
           if(+m.by>0){ (NET.killsBy=NET.killsBy||{})[m.by]=(NET.killsBy[m.by]||0)+1; // duel kill ledger — the host judges first-to-20 from this
-            if(G.mp&&NET.mode==='duel'&&mpIsHost()&&G.state==='playing'&&NET.killsBy[m.by]>=20) mpEndMatch(null,+m.by); }
+            if(G.mp&&NET.mode==='duel'&&(NET.serverV<3||!NET.scoreSeen||mpIsHost())&&G.state==='playing'&&NET.killsBy[m.by]>=20){ if(NET.serverV<3||!NET.scoreSeen) endGame(m.by===NET.id); else mpEndMatch(null,+m.by); } }
           if(m.by!==NET.id&&kbt===0&&Array.isArray(m.as)){ // my side got the frag — was I on the assist list?
             var _aMe=m.as.indexOf(NET.id)>=0;
             if(!_aMe) for(var _amb in NET.myBots){ if(m.as.indexOf(_amb)>=0){ _aMe=true; break; } } // my sim bot chipped in — the assist belongs to its owner
@@ -5774,7 +5777,7 @@
         else if(m.t==='score'&&Array.isArray(m.k)){ if(G.state==='playing'&&G.mp&&!mpIsHost()){ // host's scoreboard is authoritative — adopt absolute side kills + clock
             G.teamKills=+m.k[NET.team]||0; G.enemyKills=+m.k[1-NET.team]||0; updTeamHUD();
             var _tm=+m.time; if(isFinite(_tm)&&Math.abs(G.time-_tm)>0.8) G.time=_tm; // drift-clamp — small jitter rides the local tick
-            if(m.kb) NET.killsBy=m.kb;
+            NET.scoreSeen=true; if(m.kb) NET.killsBy=m.kb;
             if(m.ot&&!G.overtime){ G.overtime=true; centerMessage('OVERTIME — SUDDEN DEATH',2200); sBeep(660,0.2,0.12,'sawtooth'); sRadio('warn'); feedMsg('<b>OVERTIME</b> — next score wins'); } else G.overtime=!!m.ot; } }
         else if(m.t==='over'&&G.mp){ if(G.state==='playing'||G.spect){ endGame(m.pid!=null ? (m.pid===NET.id) : (m.w===NET.team && m.w!==-1)); } } // the host called it — same verdict, same moment, every screen
         else if(m.t==='boom'){ if(G.state==='playing'&&isFinite(+m.x)&&isFinite(+m.z)) boomFx(new THREE.Vector3(+m.x,+m.y||0,+m.z),+m.r||4); } // remote detonation — visuals only, damage already arrived as 'hit' claims
@@ -6485,9 +6488,10 @@
         _endGameV8(won);
         CAREER.matches++; if(won) CAREER.wins++;
         /* Competitive SR — MP matches only; the verdict already came through the
-           host's 'over' broadcast so every client books the same delta. */
+           host's 'over' broadcast so every client books the same delta. Co-op is
+           PvE — a farmable +28 every game would hollow the ladder out. */
         var srD=0, srT0=null, srT1=null;
-        if(G.mp){
+        if(G.mp&&NET.mode!=='coop'){
           srT0=rankTier(CAREER.sr||0);
           // top-fragger: my kills > every other player's kills in the room ledger
           var _mine=NET.killsBy[NET.id]|0, _best=0; for(var _sj in NET.killsBy) if((+_sj)!==NET.id) _best=Math.max(_best,NET.killsBy[_sj]|0);
@@ -6499,6 +6503,7 @@
         var dXp=dailyBump(won);
         var xpGain=Math.round(G.score/20)+G.kills*12+(won?150:40)+G.headshots*5+dXp;
         var before=lvlOf(CAREER.xp); CAREER.xp+=xpGain; var after=lvlOf(CAREER.xp);
+        if(G.mp) NET.send({t:'rank',lv:after,sr:CAREER.sr|0}); // announce the new badge — remote scoreboards/killcams update mid-session
         if(after>before) setTimeout(sLevelUp,900);
         var acc=G.shots? G.hits/G.shots : 0;
         var grade='C', gtxt='Keep pushing — run it back.';
@@ -6548,7 +6553,7 @@
         var o=document.getElementById('deathOverlay'); if(!o) return;
         document.getElementById('deathName').textContent=G.lastAttackerName||'Hostile';
         var dm=document.getElementById('deathMeta'), kb=G.lastAttackerBot;
-        if(dm) dm.textContent=kb? ((WEAPONS[kb.w]?WEAPONS[kb.w].name:'RIFLE')+' · LV '+((kb._pinfo&&kb._pinfo.lv)||kb.rankLv||1)+(kb._pinfo?' · '+rankTier(kb._pinfo.sr||0).label:'')+' · '+(kb.kills||0)+' ELIMS THIS MATCH') : '';
+        if(dm) dm.textContent=kb? ((WEAPONS[kb.w]?WEAPONS[kb.w].name:'RIFLE')+' · LV '+((kb._pinfo&&kb._pinfo.lv)||kb.rankLv||1)+(kb._pinfo?' · '+rankTier(kb._pinfo.sr||0).label:'')+' · '+((kb._pinfo?(NET.killsBy[kb._pinfo.id]|0):0)||kb.kills||0)+' ELIMS THIS MATCH') : '';
         o.style.display='flex';
         var bar=document.getElementById('deathBar');
         if(bar){ bar.style.transition='none'; bar.style.transform='scaleX(1)'; void bar.offsetWidth; bar.style.transition='transform 1.55s linear'; bar.style.transform='scaleX(0)'; }
@@ -6598,7 +6603,7 @@
         }
         row(playerName()+' (You)','YOU · '+rankTier(CAREER.sr||0).label,'you','me', Math.ceil(player.hp)+' HP', Math.max(0,Math.round(player.hp/maxHp()*100)), G.kills+' elims · '+G.score+' pts');
         var sorted=bots.slice().sort(function(a,b2){ return (a.dead-b2.dead) || (b2.hp-a.hp); });
-        sorted.forEach(function(b){ var _pi=b.np&&b._pinfo; row(b.name||'Hostile',_pi?('LV '+(_pi.lv||1)+' · '+rankTier(_pi.sr||0).label):(G.mp&&b.team===NET.team?'ALLY':'ENEMY'),(G.mp&&b.team===NET.team)?'you':'foe', b.dead?'down':'', b.dead?'ELIMINATED':Math.ceil(b.hp)+' HP', Math.max(0,Math.round(b.hp/b.maxHp*100)), b.dead?'DOWN':(b.kills||0)+' elims'); });
+        sorted.forEach(function(b){ var _pi=b.np&&b._pinfo; row(b.name||'Hostile',_pi?('LV '+(_pi.lv||1)+' · '+rankTier(_pi.sr||0).label):(G.mp&&b.team===NET.team?'ALLY':'ENEMY'),(G.mp&&b.team===NET.team)?'you':'foe', b.dead?'down':'', b.dead?'ELIMINATED':Math.ceil(b.hp)+' HP', Math.max(0,Math.round(b.hp/b.maxHp*100)), b.dead?'DOWN':((_pi?(NET.killsBy[b._pinfo.id]|0):(b.kills||0))+' elims')); });
         var d2=document.createElement('div'); d2.className='scRow';
         d2.innerHTML='<span class="scName" style="color:var(--dim)">Team score</span><span style="font-weight:900;color:var(--blue)">'+G.teamKills+'</span><span style="color:var(--dim)">—</span><span style="font-weight:900;color:var(--red)">'+G.enemyKills+'</span><span style="min-width:86px;text-align:right;color:var(--dim);font-size:12px;">'+fmtTime(G.time)+' left</span>';
         host.appendChild(d2);
@@ -6765,9 +6770,10 @@
           NET.send({t:'score',k:_ak,time:+G.time.toFixed(1),ot:G.overtime?1:0,kb:NET.killsBy||null}); } }
         // overtime — tied at the horn: sudden death, next score wins. MP: only the host calls it —
         // guests mirror G.overtime from the 'score' sync and the verdict from 'over'.
-        if(G.overtime && G.teamKills!==G.enemyKills && (!G.mp||mpIsHost())){ G.time=0; if(!G.mp) endGame(G.teamKills>G.enemyKills); else mpEndMatch(G.teamKills>G.enemyKills?NET.team:1-NET.team); return; }
+        // NET.serverV<3 = old relay drops 'over'/'score' — fall back to per-client evals like before.
+        if(G.overtime && G.teamKills!==G.enemyKills && (!G.mp||NET.serverV<3||mpIsHost())){ G.time=0; if(!G.mp||NET.serverV<3) endGame(G.teamKills>G.enemyKills); else mpEndMatch(G.teamKills>G.enemyKills?NET.team:1-NET.team); return; }
         if(G.time<=0){
-          if(!G.mp||mpIsHost()){
+          if(!G.mp||NET.serverV<3||mpIsHost()||(!NET.scoreSeen&&(G._pinT||0)>8)){ // last clause: pinned at 0 for 8s with no 'score' sync ever = the host is on pre-sync code — self-eval rather than wait forever
             if(!G.overtime && (G.mode==='tdm'||G.mode==='ffa'||G.mode==='duel') && G.teamKills===G.enemyKills){
               G.overtime=true; G.time=25; centerMessage('OVERTIME — SUDDEN DEATH',2200); sBeep(660,0.2,0.12,'sawtooth'); sRadio('warn'); feedMsg('<b>OVERTIME</b> — next score wins');
             } else { G.time=0;
@@ -6775,7 +6781,7 @@
                 else if(NET.mode==='duel'){ var _wp3=null,_wk=-1; for(var _wi3 in NET.killsBy){ if(NET.killsBy[_wi3]>_wk){ _wk=NET.killsBy[_wi3]; _wp3=+_wi3; } } mpEndMatch(null,_wp3||NET.id); } // most frags takes the duel — teamKills stays 0 in MP duel so the ledger is the judge
                 else mpEndMatch(G.teamKills>=G.enemyKills?NET.team:1-NET.team); }
               else endGame(G.mode==='waves' ? true : G.mode==='royale' ? (G.spect?false:aliveBots()===0) : G.mode==='infected' ? true : G.mode==='duel' ? G.kills>G.enemyKills : G.mode==='hardpoint' ? G.hpPoints>(G.hpRed||0) : G.mode==='gungame' ? G.kills>=6 : (G.teamKills>=G.enemyKills)); return; }
-          } else G.time=0; } // guests don't self-end — the host's 'over' lands within a packet
+          } else { G.time=0; G._pinT=(G._pinT||0)+dt; } } // guests don't self-end — the host's 'over' lands within a packet
         // waves — self-healing progression: if the kill-path trigger was missed (host migration,
         // env deaths), an empty field with no queued spawns still rolls the next wave. Guests in
         // co-op never run this — they mirror the host's 'wave' broadcast
