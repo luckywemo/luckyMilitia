@@ -160,6 +160,11 @@ module.exports = function attachMP(server) {
         // host's co-op wave tick + squad wipe — everyone else mirrors the state
         let host = Infinity; room.players.forEach(p => { if (p.id < host) host = p.id; });
         if (me.id === host) bcast(room, { t: 'wave', n: +m.n | 0, lost: !!m.lost }, ws);
+      } else if (m.t === 'stn' || m.t === 'smk' || m.t === 'boom' || m.t === 'emp') {
+        // tactical fx — detonation is sender-authoritative; every client replays it locally
+        // so the sim host's real bots get stunned / smoked / jammed, not just rigs
+        if (m.t !== 'emp' && (!Number.isFinite(+m.x) || !Number.isFinite(+m.z))) return; // no phantom blast at map origin
+        bcast(room, { t: m.t, x: +m.x || 0, y: +m.y || 0, z: +m.z || 0, r: +m.r || 0 }, ws);
       }
       } catch (e) { /* one bad frame must never kill the process */ }
     });

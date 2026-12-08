@@ -3793,7 +3793,7 @@
         if(G.streak%3===0&&G.mode!=='royale'&&player.kits<2){ player.kits++; feedMsg('<b>STREAK BONUS</b> — +1 MEDKIT'); updateKitHUD(); } // every 3rd frag refills the pouch
         if(G.streak===3 && !G.uavUsed){ G.uavUsed=true; G.uavT=18; centerMessage('UAV ONLINE — HOSTILES ON MINIMAP',1700); feedMsg('<b>UAV</b> online for 18s'); sStreak('uav'); var ub=document.getElementById('uavBtn'); if(ub) ub.classList.add('ready'); }
         if(G.streak>=5 && !G.airReady){ G.airReady=true; centerMessage('AIRSTRIKE READY — PRESS X',1700); feedMsg('<b>AIRSTRIKE</b> ready — press <b>X</b>'); sStreak('air'); var ab=document.getElementById('airBtn'); if(ab) ab.classList.add('ready'); }
-        if(G.streak===6 && !G.empUsed){ G.empUsed=true; G.empT=16; centerMessage('DISRUPTOR ONLINE — ENEMY TARGETING JAMMED',1700); feedMsg('<b>DISRUPTOR</b> pulse — hostile aim scrambled for 16s'); sStreak('uav'); sRadio('obj'); var eb=document.getElementById('empBtn'); if(eb) eb.classList.add('ready'); }
+        if(G.streak===6 && !G.empUsed){ G.empUsed=true; G.empT=16; centerMessage('DISRUPTOR ONLINE — ENEMY TARGETING JAMMED',1700); feedMsg('<b>DISRUPTOR</b> pulse — hostile aim scrambled for 16s'); sStreak('uav'); sRadio('obj'); var eb=document.getElementById('empBtn'); if(eb) eb.classList.add('ready'); if(G.mp&&NET.open) NET.send({t:'emp'}); } // the sim host's empT is the one that jams — broadcast so a guest's pulse actually reaches the horde
         if(G.streak===8 && !G.heliUsed){ G.heliUsed=true; G.heliT=42; centerMessage('GUNSHIP INBOUND',1700); feedMsg('<b>GUNSHIP</b> on station — 42s of air support'); sJet(); sRadio('obj'); var hb=document.getElementById('heliBtn'); if(hb) hb.classList.add('ready'); }
       }
       function killBot(b, head){
@@ -4146,11 +4146,15 @@
           if(pd<8 && look>0.35) damagePlayer(6);
         }
       }
-      function explode(pos, radius, dmg, friendlyFire){
+      function boomFx(pos, radius){ // blast light + sparks + ring — shared by explode and the 'boom' wire replay so remote detonations render identically
         sBoom(radius>6,pos); boomLight.position.set(pos.x,2,pos.z); boomLight.intensity=5;
         burstSparks(new THREE.Vector3(pos.x,0.7,pos.z),0xffa040,22); burstSparks(new THREE.Vector3(pos.x,1.2,pos.z),0x666666,10);
         try{ var ring=new THREE.Mesh(new THREE.TorusGeometry(0.6,0.09,8,36), new THREE.MeshBasicMaterial({color:0xffc98a,transparent:true,opacity:0.85,depthWrite:false})); ring.rotation.x=-Math.PI/2; ring.position.set(pos.x,0.35,pos.z); scene.add(ring); sparks.push({m:ring, v:new THREE.Vector3(), life:0.5, kind:'ring'}); }catch(e){}
         if(!reduced) G.shake=Math.min(G.shake+0.02,0.03);
+      }
+      function explode(pos, radius, dmg, friendlyFire){
+        boomFx(pos,radius);
+        if(G.mp&&NET.open) NET.send({t:'boom',x:+pos.x.toFixed(1),y:+(pos.y||0).toFixed(1),z:+pos.z.toFixed(1),r:radius}); // remotes replay the blast visuals — damage stays sender-authoritative via 'hit' claims
         for(var i=0;i<bots.length;i++){ var b=bots[i]; if(b.dead||b.team===0) continue; var d=Math.hypot(b.pos.x-pos.x,b.pos.z-pos.z);
           if(d<radius){ // fragments respect cover — a wall between blast and target soaks it
             _v1.set(pos.x,pos.y+0.3,pos.z); _v2.set(b.pos.x,(b.pos.y||0)+0.9,b.pos.z);
@@ -4167,7 +4171,9 @@
           var nfy=floorAt(n.m.position.x,n.m.position.z,Math.max(0,n.m.position.y));
           if(n.m.position.y<nfy+0.12){ n.m.position.y=nfy+0.12; if(Math.abs(n.v.y)>1.6) sNadeTick(n.m.position.x,n.m.position.z); n.v.y*=-0.35; n.v.x*=0.7; n.v.z*=0.7; }
           if(n.hostile){ var _hd=Math.hypot(player.pos.x-n.m.position.x,player.pos.z-n.m.position.z); if(_hd<_mn)_mn=_hd; }
-          if(n.t<=0){ if(n.stun) stunBurst(n.m.position.clone()); else if(n.smk) smokeBloom(n.m.position.clone()); else explode(n.m.position.clone(),4.6,130,true); scene.remove(n.m); nades.splice(i,1); } }
+          if(n.t<=0){ if(n.stun){ stunBurst(n.m.position.clone()); if(G.mp&&NET.open) NET.send({t:'stn',x:+n.m.position.x.toFixed(1),y:+(n.m.position.y||1).toFixed(1),z:+n.m.position.z.toFixed(1)}); } // remotes replay the burst — on the sim host it blinds the REAL bots, not just rigs
+          else if(n.smk){ smokeBloom(n.m.position.clone()); if(G.mp&&NET.open) NET.send({t:'smk',x:+n.m.position.x.toFixed(1),y:+(n.m.position.y||0.4).toFixed(1),z:+n.m.position.z.toFixed(1)}); } // the cloud must exist on the host or its sims see straight through it
+          else explode(n.m.position.clone(),4.6,130,true); scene.remove(n.m); nades.splice(i,1); } }
         if(_nw) _nw.style.display=(_mn<7&&G.state==='playing')?'block':'none';
         boomLight.intensity*=Math.pow(0.001,dt*2.5);
         // live smoke clouds churn out fresh puffs until they expire
@@ -5758,6 +5764,10 @@
             if(!_aMe) for(var _amb in NET.myBots){ if(m.as.indexOf(_amb)>=0){ _aMe=true; break; } } // my sim bot chipped in — the assist belongs to its owner
             if(_aMe){ G.score+=50; G.assists=(G.assists||0)+1; feedMsg('<b>ASSIST</b> on <em>'+vname+'</em> +50'); scoreNum.textContent=G.score; sHit(); } } }
         else if(m.t==='care'){ if(G.state==='playing'&&isFinite(+m.x)&&isFinite(+m.z)) fireCarePack(+m.x,+m.z); } // host's supply-drop broadcast — everyone spawns the same crate
+        else if(m.t==='boom'){ if(G.state==='playing'&&isFinite(+m.x)&&isFinite(+m.z)) boomFx(new THREE.Vector3(+m.x,+m.y||0,+m.z),+m.r||4); } // remote detonation — visuals only, damage already arrived as 'hit' claims
+        else if(m.t==='stn'){ if(G.state==='playing'&&isFinite(+m.x)&&isFinite(+m.z)) stunBurst(new THREE.Vector3(+m.x,+m.y||1,+m.z)); } // replays locally — on the sim host this blinds the REAL bots, so guest flashbangs work on the horde
+        else if(m.t==='smk'){ if(G.state==='playing'&&isFinite(+m.x)&&isFinite(+m.z)) smokeBloom(new THREE.Vector3(+m.x,+m.y||0.4,+m.z)); } // the cloud lands on every client — host's _segSmoke now occludes its sims for real
+        else if(m.t==='emp'){ if(G.state==='playing') G.empT=Math.max(G.empT||0,16); } // a remote DISRUPTOR pulse — only the sim host's empT jams the bots, everyone keeps the cosmetic flag
         else if(m.t==='wave'){ if(m.lost){ if(G.state==='playing') endGame(false); } // squad wiped — host called it
           else if(G.state==='playing'&&G.mode==='waves'){ var _nw=+m.n||G.wave; if(_nw>G.wave){ G.score+=250; scoreNum.textContent=G.score; feedMsg('Wave cleared <b>+250</b>'); } G.wave=_nw; waveLbl.textContent='WAVES · WAVE '+G.wave; // the host banked +250 in checkWave — guests mirror the same clear bonus
             G.nades=((LO.nade==='mix'||LO.nade==='smk')?1:2); if(LO.nade==='mix'){ G.stuns=2; } if(LO.nade==='smk'){ G.smokes=2; } // guests get the same per-wave resupply the host's startWave grants
