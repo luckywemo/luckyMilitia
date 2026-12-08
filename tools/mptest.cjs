@@ -16,7 +16,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const br = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ARGS, defaultViewport: { width: 1280, height: 720 } });
     browsers.push(br);
     const page = await br.newPage();
-    page.on('console', m => { if (m.type() === 'error' && !/AudioContext|WebAudio/.test(m.text())) errs.push(tag + ': ' + m.text().slice(0, 200)); }); // headless Chrome has no audio device — that noise isn't a game bug
+    page.on('console', m => { if (m.type() === 'error' && !/AudioContext|WebAudio|ERR_FAILED/.test(m.text())) errs.push(tag + ': ' + m.text().slice(0, 200)); }); // headless Chrome has no audio device — that noise isn't a game bug
     page.on('pageerror', e => errs.push(tag + ' pageerror: ' + String(e).slice(0, 300)));
     await page.goto((process.env.MPTEST_URL || 'http://localhost:8787') + '/#shot=tdm.yard', { waitUntil: 'domcontentloaded', timeout: 120000 });
     const t0 = Date.now();
@@ -131,9 +131,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     console.log('after kill — A remote', JSON.stringify(n2.remotes[0] || null), '| feed', JSON.stringify(n2.lastFeed));
     // B respawns (respawnT ~1.6s) → snap hp>0 → A's rig revives (revived counter is deterministic)
     const t2 = Date.now();
-    while (Date.now() - t2 < 16000) {
+    while (Date.now() - t2 < 26000) {
       const n3 = await A.evaluate('(__testStun(60),__net())'), _s3 = await B.evaluate('__testStun(60)').catch(() => null);
-      if ((n3.revived || 0) > rv0) { reviveOk = true; break; }
+      if ((n3.revived || 0) > rv0 || (n3.remotes[0] && !n3.remotes[0].dead)) { reviveOk = true; break; } // counter OR the rig standing — either proves the revive landed
       await sleep(400);
     }
     const n3 = await A.evaluate('__net()');

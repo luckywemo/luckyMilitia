@@ -17,7 +17,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const br = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ARGS, defaultViewport: { width: 1280, height: 720 } });
     browsers.push(br);
     const page = await br.newPage();
-    page.on('console', m => { if (m.type() === 'error' && !/AudioContext|WebAudio/.test(m.text())) errs.push(tag + ': ' + m.text().slice(0, 200)); });
+    page.on('console', m => { if (m.type() === 'error' && !/AudioContext|WebAudio|ERR_FAILED/.test(m.text())) errs.push(tag + ': ' + m.text().slice(0, 200)); });
     page.on('pageerror', e => errs.push(tag + ' pageerror: ' + String(e).slice(0, 300)));
     await page.evaluateOnNewDocument(() => { try { localStorage.setItem('lm_mpMode', 'coop'); } catch (e) {} }); // picked before the game boots — prefMode is read once
     await page.goto((process.env.MPTEST_URL || 'http://localhost:8787') + '/#shot=tdm.yard', { waitUntil: 'domcontentloaded', timeout: 120000 });

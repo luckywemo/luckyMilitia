@@ -12,12 +12,23 @@ module.exports = function attachMP(server) {
   const MODE_CAP = { tdm: MAXP, duel: 2, coop: 6 };   // duel is a 1v1 room — a third player gets their own
   const SIDE_CAP = { tdm: 6, duel: 1, coop: 6 };      // team-pick honor limit per side
 
-  function pickRoom(map, mode) {
-    const base = (mode || 'tdm') + '.' + map;
+  function pickRoom(map, mode, sr) {
+    mode = mode || 'tdm';
     const cap = MODE_CAP[mode] || MAXP;
-    let key = base, n = 0, r;
-    while ((r = rooms.get(key)) && r.players.size >= cap) key = base + '.' + (++n);
-    if (!r) { r = { key, map, mode: mode || 'tdm', phase: 'lobby', players: new Map(), bots: new Map() }; rooms.set(key, r); }
+    const band = sr >= 1500 ? 2 : sr >= 600 ? 1 : 0; // RECRUIT / VETERAN+ELITE / MASTER+ — soft SR buckets
+    // prefer an open room in your band; a fuller out-of-band room still beats an
+    // empty in-band one — the pool stays together when it's thin
+    let best = null, bestScore = -1e9;
+    rooms.forEach(r => {
+      if (r.mode !== mode || r.map !== map || r.players.size >= cap) return;
+      const score = r.players.size * 2 - Math.abs((r.band == null ? band : r.band) - band) * 5;
+      if (score > bestScore) { bestScore = score; best = r; }
+    });
+    if (best) return best;
+    let key = mode + '.' + map, n = 0;
+    while (rooms.get(key)) key = mode + '.' + map + '.' + (++n);
+    const r = { key, map, mode, band, phase: 'lobby', players: new Map(), bots: new Map() };
+    rooms.set(key, r);
     return r;
   }
   // host-simmed fill bots: id -> { id, host, name, team, char, weap, last }. The room's
@@ -55,6 +66,7 @@ module.exports = function attachMP(server) {
     let all = room.phase === 'live' && room.players.size > 0;
     room.players.forEach(p => { if (!p.ended) all = false; });
     if (all) { room.phase = 'lobby'; room.rdySince = 0; room.players.forEach(p => { p.ended = false; p.ready = false; });
+      if (room.ghosts) room.ghosts.clear(); // match ended — nothing left to resume into
       room.bots.forEach(b => dropBot(room, b)); // fill bots belong to the match — lobby wipes them
       bcast(room, { t: 'lobby' }); } // mid-match joiners waiting in the room learn the lobby just opened
   }
@@ -70,7 +82,18 @@ module.exports = function attachMP(server) {
       if (!me) {
         if (m.t !== 'join') return;
         const mode = m.mode === 'duel' ? 'duel' : (m.mode === 'coop' ? 'coop' : 'tdm');
-        room = pickRoom(String(m.map || 'yard').slice(0, 24), mode);
+        // names render inside innerHTML killfeed/feed strings on every client — strip markup chars at the door
+        const name = String(m.name || 'Operator').replace(/[<>&"'`]/g, '').slice(0, 24) || 'Operator';
+        // resume — a dropped connection leaves a 60s ghost in its live room; matching
+        // id+name reclaims the slot (same id, same team) instead of a fresh seat
+        let ghost = null, ghostId = 0;
+        if (m.resume != null) {
+          ghostId = +m.resume | 0;
+          rooms.forEach(r => { if (room) return; const g = r.ghosts && r.ghosts.get(ghostId);
+            if (g && g.until > Date.now() && g.name === name) { room = r; ghost = g; } });
+          if (ghost) room.ghosts.delete(ghostId);
+        }
+        if (!room) room = pickRoom(String(m.map || 'yard').slice(0, 24), mode, +m.sr | 0);
         const sideCap = SIDE_CAP[room.mode] || MAXP;
         let t0 = 0; room.players.forEach(p => { if (p.team === 0) t0++; });
         const t1 = room.players.size - t0;
@@ -78,24 +101,24 @@ module.exports = function attachMP(server) {
         // honor the player's team pick when there's room on that side, else auto-balance
         let team = room.mode === 'coop' ? 0 : want === 0 && t0 < sideCap ? 0 : want === 1 && t1 < sideCap ? 1 : (t0 <= t1 ? 0 : 1); // coop: everyone on the squad side
         me = {
-          id: seq++, ws,
-          // names render inside innerHTML killfeed/feed strings on every client — strip markup chars at the door
-          name: String(m.name || 'Operator').replace(/[<>&"'`]/g, '').slice(0, 24) || 'Operator',
+          id: ghost ? ghostId : seq++, ws,
+          name,
           char: String(m.char || 'op').slice(0, 24),
           weap: String(m.weap || 'm4').slice(0, 16),
-          team,
+          team: ghost ? ghost.team : team,
           lv: Math.max(1, +m.lv | 0) || 1,
           sr: Math.max(0, +m.sr | 0) || 0,
           last: null,
           ready: false,
           // joining mid-match = already "done" for this round — otherwise a live-phase
-          // joiner who never sends 'end' blocks the all-ended lobby reset forever
-          ended: room.phase === 'live',
+          // joiner who never sends 'end' blocks the all-ended lobby reset forever.
+          // A RESUMED player is back in the match — they send 'end' like everyone else.
+          ended: room.phase === 'live' && !ghost,
         };
         room.players.set(me.id, me);
-        send(ws, { t: 'welcome', v: 3, id: me.id, team: me.team, map: room.map, mode: room.mode, phase: room.phase, players: [...room.players.values()].map(pub), bots: [...room.bots.values()].map(botPub) });
+        send(ws, { t: 'welcome', v: 3, id: me.id, team: me.team, map: room.map, mode: room.mode, phase: room.phase, rs: ghost ? 1 : 0, players: [...room.players.values()].map(pub), bots: [...room.bots.values()].map(botPub) });
         bcast(room, { t: '+p', p: pub(me) }, ws);
-        console.log('mp: ' + me.name + ' joined ' + room.key + ' (' + room.players.size + ' players)');
+        console.log('mp: ' + me.name + (ghost ? ' RESUMED' : ' joined') + ' ' + room.key + ' (' + room.players.size + ' players)');
         return;
       }
       if (m.t === 'ready') {
@@ -225,6 +248,10 @@ module.exports = function attachMP(server) {
     });
     ws.on('close', () => {
       if (room && me) {
+        // a drop mid-match leaves a ghost slot — a reconnecting client can reclaim
+        // it by id+name for 60s instead of sitting out the round
+        if (room.phase === 'live') { room.ghosts = room.ghosts || new Map();
+          room.ghosts.set(me.id, { name: me.name, char: me.char, weap: me.weap, team: me.team, lv: me.lv, sr: me.sr, until: Date.now() + 60000 }); }
         room.players.delete(me.id);
         bcast(room, { t: '-p', id: me.id });
         room.bots.forEach(b => { if (b.host === me.id) dropBot(room, b); }); // host's sim bots die with their owner
