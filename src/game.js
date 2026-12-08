@@ -5697,14 +5697,14 @@
           })();
         } else openSock();
       }
-      function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; NET.ready=false; NET.scoreSeen=false; NET.joinSeq++; var r=el('mpRoom'); if(r) r.style.display='none';
+      function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; NET.ready=false; NET.scoreSeen=false; NET.liveJoin=false; NET.joinSeq++; var r=el('mpRoom'); if(r) r.style.display='none';
         if(NET.ws){ try{ NET.ws.onclose=null; NET.ws.onmessage=null; NET.ws.onopen=null; NET.ws.close(); }catch(e){} NET.ws=null; }
         for(var id in NET.remotes) netDrop(id);
         if(NET.fillT){ clearTimeout(NET.fillT); NET.fillT=0; }
         NET.myBots={}; NET.botIdQ={0:[],1:[]}; NET.roomBots=[]; NET.pendingFill=[0,0]; }
       function netMsg(m){
         NET.log=(NET.log||[]); NET.log.push(m.t); if(NET.log.length>30) NET.log.shift();
-        if(m.t==='welcome'){ for(var _w in NET.remotes) netDrop(_w); NET.id=m.id; NET.team=m.team; NET.ready=false; NET.serverV=+m.v||0; NET.scoreSeen=false; NET.mode=(m.mode==='duel'||m.mode==='coop')?m.mode:'tdm'; mpCardState('FIND A ROOM');
+        if(m.t==='welcome'){ for(var _w in NET.remotes) netDrop(_w); NET.id=m.id; NET.team=m.team; NET.ready=false; NET.serverV=+m.v||0; NET.scoreSeen=false; NET.mode=(m.mode==='duel'||m.mode==='coop')?m.mode:'tdm'; NET.liveJoin=(m.phase==='live'); mpCardState('FIND A ROOM');
           NET.myBots={}; NET.botIdQ={0:[],1:[]}; NET.roomBots=(m.bots||[]).slice(); // late joiners inherit the room's fill bots
           pickMode='tdm'; pickDiff='regular'; pickMap=m.map||pickMap; NET.roomMap=m.map||'yard';
           NET.roster=(m.players||[]).slice(); mpRoomShow(); return; }
@@ -5722,6 +5722,7 @@
           else if(m.t==='start'){ var ss=el('mpRoomSub'); if(ss) ss.textContent='ALL READY — DEPLOYING…';
             var dd2=el('mpDeploy'); if(dd2) dd2.textContent='DEPLOYING…';
             var _sq=NET.joinSeq; setTimeout(function(){ if(_sq===NET.joinSeq) mpStartNow(); }, Math.max(0,Math.min(8000,+m.d||1200))); } // a stale timer must not deploy a different room
+          else if(m.t==='lobby'){ NET.liveJoin=false; mpRoomRender(); } // the live match ended — the room we joined is open now
           else if(m.t==='+b'&&m.b){ for(var _bi=0;_bi<NET.roomBots.length;_bi++){ if(NET.roomBots[_bi].id===m.b.id){ NET.roomBots[_bi]=m.b; break; } } if(_bi===NET.roomBots.length) NET.roomBots.push(m.b); } // fills arriving mid-lobby queue for deploy — newest announce wins on recycled ids
           else if(m.t==='-b'){ NET.roomBots=NET.roomBots.filter(function(rb){return rb.id!==m.id}); }
           return; }
@@ -5836,7 +5837,7 @@
         var mapL=(MAPCFG[NET.roomMap]||{}).label||'TRAINING YARD';
         var nR=0; NET.roster.forEach(function(p){ if(p.ready) nR++; });
         var modeL=NET.mode==='duel'?'1V1 DUEL · FIRST TO 20':(NET.mode==='coop'?'CO-OP WAVES · SURVIVE 3:00':'TEAM DEATHMATCH');
-        var sub=el('mpRoomSub'); if(sub) sub.textContent=mapL+' · '+modeL+' · '+NET.roster.length+' FIGHTER'+(NET.roster.length===1?'':'S')
+        var sub=el('mpRoomSub'); if(sub) sub.textContent=(NET.liveJoin?'MATCH IN PROGRESS — NEXT ROUND WHEN IT ENDS · ':'')+mapL+' · '+modeL+' · '+NET.roster.length+' FIGHTER'+(NET.roster.length===1?'':'S')
           +(NET.roster.length<2?' — WAITING FOR PLAYERS':' · '+nR+'/'+NET.roster.length+' READY'+(NET.ready&&nR<NET.roster.length?' — WAITING':''));
         var mt=el('mpModeTdm'), md=el('mpModeDuel'), mc=el('mpModeCoop'), tb=el('mpTeamBlue'), tr=el('mpTeamRed');
         if(mt) mt.classList.toggle('on', NET.mode==='tdm'); if(md) md.classList.toggle('on', NET.mode==='duel'); if(mc) mc.classList.toggle('on', NET.mode==='coop');

@@ -49,7 +49,8 @@ module.exports = function attachMP(server) {
     let all = room.phase === 'live' && room.players.size > 0;
     room.players.forEach(p => { if (!p.ended) all = false; });
     if (all) { room.phase = 'lobby'; room.players.forEach(p => { p.ended = false; p.ready = false; });
-      room.bots.forEach(b => dropBot(room, b)); } // fill bots belong to the match — lobby wipes them
+      room.bots.forEach(b => dropBot(room, b)); // fill bots belong to the match — lobby wipes them
+      bcast(room, { t: 'lobby' }); } // mid-match joiners waiting in the room learn the lobby just opened
   }
 
   wss.on('connection', ws => {
@@ -81,6 +82,9 @@ module.exports = function attachMP(server) {
           sr: Math.max(0, +m.sr | 0) || 0,
           last: null,
           ready: false,
+          // joining mid-match = already "done" for this round — otherwise a live-phase
+          // joiner who never sends 'end' blocks the all-ended lobby reset forever
+          ended: room.phase === 'live',
         };
         room.players.set(me.id, me);
         send(ws, { t: 'welcome', v: 3, id: me.id, team: me.team, map: room.map, mode: room.mode, phase: room.phase, players: [...room.players.values()].map(pub), bots: [...room.bots.values()].map(botPub) });
