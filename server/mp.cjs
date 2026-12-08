@@ -43,6 +43,15 @@ module.exports = function attachMP(server) {
     console.log('mp: ' + room.key + ' starting (' + room.players.size + ' players)');
   }
 
+  function checkAllEnded(room) {
+    // when everyone reports done the room lobbies again — also called from 'close'
+    // so a zombie leaving mid-'live' un-sticks the survivors who already sent end
+    let all = room.phase === 'live' && room.players.size > 0;
+    room.players.forEach(p => { if (!p.ended) all = false; });
+    if (all) { room.phase = 'lobby'; room.players.forEach(p => { p.ended = false; p.ready = false; });
+      room.bots.forEach(b => dropBot(room, b)); } // fill bots belong to the match — lobby wipes them
+  }
+
   wss.on('connection', ws => {
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
@@ -94,10 +103,7 @@ module.exports = function attachMP(server) {
       } else if (m.t === 'end') {
         // a match just ended on this client — when everyone reports done, the room lobbies again
         me.ended = true;
-        let all = room.players.size > 0;
-        room.players.forEach(p => { if (!p.ended) all = false; });
-        if (all) { room.phase = 'lobby'; room.players.forEach(p => { p.ended = false; p.ready = false; });
-          room.bots.forEach(b => dropBot(room, b)); } // fill bots belong to the match — lobby wipes them
+        checkAllEnded(room);
       } else if (m.t === 'botadd' && m.b && typeof m.b.id === 'string') {
         // host declares a sim bot — capped, sanitized, announced to everyone else.
         // Host-only: the room's lowest id owns the AI — a guest declaring sims could
@@ -200,7 +206,7 @@ module.exports = function attachMP(server) {
         bcast(room, { t: '-p', id: me.id });
         room.bots.forEach(b => { if (b.host === me.id) dropBot(room, b); }); // host's sim bots die with their owner
         if (!room.players.size) rooms.delete(room.key);
-        else maybeStart(room); // a holdout leaving can un-block everyone's start
+        else { maybeStart(room); checkAllEnded(room); } // leaving can un-block a start AND the all-ended lobby reset
       }
     });
     ws.on('error', () => {});
