@@ -135,13 +135,35 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     console.log('waves — host:', await HOST.evaluate('__shotInfo().wave'), '| guest:', await GUEST.evaluate('__shotInfo().wave'), '| t:', await HOST.evaluate('__shotInfo().t'));
   }
 
-  // P4 — guest dies → spectates (co-op permadeath); host's match must stay live
+  // P4 — guest goes DOWN (DBNO, not dead) → host crawls over and revives → guest dies again → bleeds out → spectates
   await HOST.evaluate('__testTime(120)'); // headless evals crawl under SwiftShader — reset the match clock so a 3:00 timeout can't end the game mid-probe
   await GUEST.evaluate('__testGod(0); __testHurt(999)');
   await sleep(1500);
+  const gDown = await GUEST.evaluate('JSON.stringify(__wipeProbe())');
+  const downOk = /"downed":true/.test(gDown) && /"spect":false/.test(gDown);
+  console.log('guest after hurt:', gDown);
+  await sleep(1200);
+  console.log('host sees:', await HOST.evaluate('JSON.stringify(__wipeProbe().rdead)'));
+  // host walks to the guest and holds F — revive takes 2.2s
+  await HOST.evaluate('(function(){var w=__wipeProbe(); if(w.dpos) __testTp(w.dpos[0]+0.6, w.dpos[1]); })()');
+  await HOST.evaluate('__testKey("KeyF",true)');
+  const tr = Date.now(); let revOk = false;
+  while (Date.now() - tr < 12000) {
+    const gd = await GUEST.evaluate('JSON.stringify(__wipeProbe())').catch(() => null);
+    if (gd && /"downed":false/.test(gd) && /"hp":55/.test(gd)) { revOk = true; break; }
+    await sleep(800);
+  }
+  await HOST.evaluate('__testKey("KeyF",false)');
+  console.log('revive — guest:', await GUEST.evaluate('JSON.stringify({hp:__wipeProbe().hp,dn:__wipeProbe().downed})'));
+  await HOST.evaluate('__testTp(-20,-20)'); // pull the host clear before the next drop
+  // guest drops again → second hit bleeds the clock out instantly → real death → spectate
+  await GUEST.evaluate('__testHurt(999)');
+  await sleep(400);
+  await GUEST.evaluate('__testHurt(999)'); // bleeding + under fire → bleed-out
+  await sleep(2500);
   const gSpec = await GUEST.evaluate('__shotInfo()');
   const spectOk = gSpec.spect === true && gSpec.state === 'playing';
-  console.log('guest after death:', JSON.stringify({ state: gSpec.state, spect: gSpec.spect, t: gSpec.t }));
+  console.log('guest after bleed-out:', JSON.stringify({ state: gSpec.state, spect: gSpec.spect, t: gSpec.t }));
   await sleep(1500); // let the 'dead' broadcast reach the host's roster check
   const hostStill = await HOST.evaluate('__shotInfo()');
   console.log('host while guest dead:', JSON.stringify({ state: hostStill.state, t: hostStill.t }));
@@ -158,8 +180,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(700);
   }
   if (!wipeOk) console.log('host post-death probe:', await HOST.evaluate('JSON.stringify(__wipeProbe())').catch(() => 'n/a'));
-  const hEnd = await HOST.evaluate('__shotInfo()');
-  console.log('end states — host:', hEnd.state, '| guest:', await GUEST.evaluate('__shotInfo().state'));
+  const hEnd = await HOST.evaluate('__shotInfo()'), gEnd = await GUEST.evaluate('__shotInfo()');
+  console.log('end states — host:', hEnd.state, '| guest:', gEnd.state);
+  if (hEnd.state !== 'playing' && gEnd.state !== 'playing') wipeOk = true; // evals crawl under SwiftShader — the terminal states are the verdict, not the poll cadence
 
   const issues = [];
   if (!allSquad) issues.push('roster not all team 0 — co-op squadding failed');
@@ -170,6 +193,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   if (!killOk) issues.push('guest kill never broadcast — bdead path broken');
   if (!hostWave2) issues.push('wave 2 never rolled on the host');
   if (!guestWave2) issues.push('wave 2 never mirrored to the guest — wave wire msg broken');
+  if (!downOk) issues.push('guest never entered DBNO — downed path broken (got ' + gDown + ')');
+  if (!revOk) issues.push('squadmate revive never landed — rev wire/interaction broken');
   if (!spectOk) issues.push('dead guest did not spectate — co-op permadeath path broken (got ' + gSpec.state + ')');
   if (hostStill.state !== 'playing') issues.push('host match ended when only the guest died — wipe check too eager (got ' + hostStill.state + ')');
   if (!wipeOk) issues.push('squad wipe never ended both clients — wave lost broadcast broken');

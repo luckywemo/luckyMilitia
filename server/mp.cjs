@@ -149,7 +149,7 @@ module.exports = function attachMP(server) {
           if (s && Array.isArray(s.p) && s.p.length >= 3) b.last = { p: s.p.slice(0, 3).map(v => Number.isFinite(+v) ? +v : 0), yaw: +s.yaw || 0, pitch: +s.pitch || 0, hp: +s.hp || 0 };
         }
       } else if (m.t === 's' && Array.isArray(m.p) && m.p.length >= 3) {
-        me.last = { p: m.p.slice(0, 3).map(v => Number.isFinite(+v) ? +v : 0), yaw: +m.yaw || 0, pitch: +m.pitch || 0, hp: +m.hp || 0 }; // NaN → null on the wire, corrupts every snap
+        me.last = { p: m.p.slice(0, 3).map(v => Number.isFinite(+v) ? +v : 0), yaw: +m.yaw || 0, pitch: +m.pitch || 0, hp: +m.hp || 0, pp: m.pp ? 1 : 0, dn: m.dn ? 1 : 0 }; // NaN → null on the wire, corrupts every snap; pp/dn are the spawn-prot + DBNO flags remote rigs draw
       } else if (m.t === 'shoot' && Array.isArray(m.p)) {
         // muzzle pos + aim dir — everyone else renders the tracer + positional shot sound
         bcast(room, { t: 'shoot', id: me.id, p: m.p.slice(0, 3).map(v => Number.isFinite(+v) ? +v : 0),
@@ -172,8 +172,17 @@ module.exports = function attachMP(server) {
         if (v) send(v.ws, { t: 'hit', by: botSrc ? botSrc.id : me.id, byName: botSrc ? botSrc.name : me.name,
           dmg: Math.max(0, Math.min(200, +m.dmg || 0)), head: !!m.head,
           pos: botSrc && botSrc.last ? botSrc.last.p : (me.last ? me.last.p : null) });
+      } else if (m.t === 'down') {
+        // co-op DBNO — the victim is downed, not dead; squadmates can still pick them up
+        if (room.mode !== 'coop') return;
+        me.down = true;
+        bcast(room, { t: 'down', id: me.id, p: Array.isArray(m.p) && m.p.length === 2 ? m.p.map(v => (Number.isFinite(+v) ? +v : 0)) : null }, ws);
+      } else if (m.t === 'rev') {
+        const v = room.players.get(+m.id);
+        if (v && v.down && room.mode === 'coop') { v.down = false; bcast(room, { t: 'rev', id: v.id, by: me.id, byN: String(me.name || '').slice(0, 24) }, ws); }
       } else if (m.t === 'dead') {
         // victim self-reports death — everyone marks the rig + killfeed
+        me.down = false;
         console.log('mp: ' + me.name + ' died (by ' + (m.by || 0) + ') in ' + room.key);
         bcast(room, { t: 'dead', id: me.id, by: (typeof m.by === 'string' && room.bots.has(m.by)) ? m.by : (+m.by || 0), head: !!m.head, byS: (m.byS === 0 || m.byS === 1) ? m.byS : null, byN: typeof m.byN === 'string' ? m.byN.slice(0, 24) : null, p: Array.isArray(m.p) && m.p.length === 2 ? m.p.map(v => (Number.isFinite(+v) ? +v : 0)) : null, dk: !!m.dk, am: !!m.am,
           ld: (m.ld && typeof m.ld.w === 'string') ? { w: m.ld.w.slice(0, 16), x: +m.ld.x || 0, z: +m.ld.z || 0, ammo: +m.ld.ammo | 0, res: +m.ld.res | 0 } : null,

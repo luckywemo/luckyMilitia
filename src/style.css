@@ -34,6 +34,11 @@
       #interactPrompt{position:absolute;left:50%;bottom:31%;transform:translateX(-50%);display:none;
         background:rgba(8,22,36,.75);border:1px solid rgba(125,216,125,.55);border-radius:6px;padding:7px 16px;
         font-size:13px;font-weight:800;letter-spacing:.1em;color:#9fe89f;z-index:40;}
+      #bleedHud{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);display:none;text-align:center;z-index:40;}
+      #bleedHud .blT{font-size:15px;font-weight:900;letter-spacing:.22em;color:#ff6a4a;text-shadow:0 0 14px rgba(224,60,30,.8);}
+      #bleedHud .blB{width:230px;height:9px;margin:8px auto 6px;border:1px solid rgba(255,120,90,.6);background:rgba(0,0,0,.55);border-radius:2px;overflow:hidden;}
+      #bleedHud .blB i{display:block;height:100%;background:linear-gradient(90deg,#e04a3a,#ff8a4a);transition:width .12s linear;}
+      #bleedHud .blH{font-size:11px;font-weight:700;letter-spacing:.12em;color:rgba(255,200,180,.85);}
       #buyMenu{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-width:300px;z-index:45;
         background:rgba(8,22,36,.85);border:1px solid rgba(125,216,125,.5);border-radius:10px;padding:14px 16px;
         backdrop-filter:blur(6px);font-size:14px;}

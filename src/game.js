@@ -2923,6 +2923,7 @@
       }
       function removeBotMesh(b){ scene.remove(b.mesh); var u=b.mesh.userData;
         if(b._psh){ scene.remove(b._psh); b._psh.material.dispose(); b._psh=null; } // spawn-prot shimmer — leaks a floating sprite otherwise
+        if(b._dwn){ scene.remove(b._dwn); b._dwn.material.dispose(); b._dwn=null; } // DBNO beacon — same leak shape
         if(u.op && u.gunHolder.parent===scene) scene.remove(u.gunHolder);
         if(u.flashMats) u.flashMats.forEach(function(m){ m.dispose(); });      // per-bot material clones — dead bots were leaking GPU memory every death
         if(u.mark){ if(u.mark.geometry) u.mark.geometry.dispose(); if(u.mark.material) u.mark.material.dispose(); }
@@ -3907,6 +3908,7 @@
       }
       function damagePlayer(dmg, fromPos){
         if(G.state!=='playing' || G.respawnT>0) return;
+        if(G.downed){ if(fromPos) hitDir(fromPos); G.bleedT-=dmg*0.15; dmgVin.style.opacity='0.75'; setTimeout(function(){ if(G.downed) dmgVin.style.opacity='0.35'; },130); sHurt(); return; } // hits on a downed player don't re-kill — they bleed the revive clock out faster
         hitDir(fromPos);
         if(G.spawnProt>0) return;
         G.lastHurtT=performance.now();
@@ -3923,14 +3925,15 @@
         requestAnimationFrame(function(){ dmgVin.style.transition='opacity .5s'; });
         sHurt();
         if(!reduced) G.shake=Math.min(G.shake+0.01,0.02);
-        if(player.hp<=0){ player.hp=0; G.deaths=(G.deaths||0)+1; G.heat=(G.heat||0)-1; G.lastKC={x:player.pos.x,z:player.pos.z,t:performance.now()}; G.deathSpot={x:player.pos.x,z:player.pos.z};
+        if(player.hp<=0){ player.hp=0; var _coopDown=(G.mode==='waves'&&NET.mode==='coop'&&G.mp&&!G._bleedOut); G.deaths=(G.deaths||0)+(_coopDown?0:1); G.heat=(G.heat||0)-1; G.lastKC={x:player.pos.x,z:player.pos.z,t:performance.now()}; G.deathSpot={x:player.pos.x,z:player.pos.z};
           var _envD=G.mp, _dkDrop=Math.random()<0.34, _amDrop=Math.random()<0.4; // MP: a fall/zone/env death credits nobody — remotes see by=0 and score it the same way; am = ammo tin roll, shared so all clients spawn the same drop
-          if(G.mp&&NET.open){ var _recent=performance.now()-(G._netHurtT||-9e9)<3000;
+          if(G.mp&&NET.open){ if(_coopDown) NET.send({t:'down',p:[+player.pos.x.toFixed(2),+player.pos.z.toFixed(2)]}); // downed, not dead — the squad gets the revive window
+            else { var _recent=performance.now()-(G._netHurtT||-9e9)<3000;
             var _bk=G.lastAttackerBot, _bRecent=_bk&&_bk._mpId&&(performance.now()-(G.lastAttackT||-9e9)<3000)&&(!_recent||G.lastAttackT>G._netHurtT); // a fill bot's rounds land locally — no net 'hit' is involved
             _envD=!_recent&&!_bRecent;
             var _byW=_bRecent?_bk._mpId:(_recent?(G._netKiller||0):0);
             var _as=[], _an=performance.now(); if(G._atkLog) for(var _ai in G._atkLog){ if(_an-G._atkLog[_ai]<5000&&_ai!==String(_byW)) _as.push(isNaN(+_ai)?_ai:+_ai); } G._atkLog={}; // assists — everyone who tagged me in the last 5s, minus the killer
-            NET.send({t:'dead',by:_byW,byS:_bRecent?_bk._mpSide:(_recent?G._netKillerSide:null),byN:_bRecent?(String(_bk.name||'').replace(/^\[SQD\] /,'')||null):(_recent?G._netKillerName:null),head:!_bRecent&&!!(_recent&&G._netHead),p:[+player.pos.x.toFixed(2),+player.pos.z.toFixed(2)],dk:_dkDrop,am:_amDrop,as:_as.length?_as:null}); } // only attribute to a hit that landed in the last 3s — falls/env deaths don't credit stale killers; byS keeps the frag scored, byN keeps the feed named, p+dk keep the ~1-in-3 kit drop identical on every client, as pays the assists
+            NET.send({t:'dead',by:_byW,byS:_bRecent?_bk._mpSide:(_recent?G._netKillerSide:null),byN:_bRecent?(String(_bk.name||'').replace(/^\[SQD\] /,'')||null):(_recent?G._netKillerName:null),head:!_bRecent&&!!(_recent&&G._netHead),p:[+player.pos.x.toFixed(2),+player.pos.z.toFixed(2)],dk:_dkDrop,am:_amDrop,as:_as.length?_as:null}); } } // only attribute to a hit that landed in the last 3s — falls/env deaths don't credit stale killers; byS keeps the frag scored, byN keeps the feed named, p+dk keep the ~1-in-3 kit drop identical on every client, as pays the assists
           if(!G.firstBloodDone){ G.firstBloodDone=true; centerMessage('ENEMY FIRST BLOOD',1500); }
           if(G.mode==='ctf'&&CTF&&CTF.r.carrier==='p') flagDrop(CTF.r,player.pos.x,player.pos.z);
           if(G.mode==='royale'){
@@ -3939,7 +3942,7 @@
             else if(!G.gulagUsed && aliveBots()>=2){ G.gulagUsed=true; gulagStart(); }
             else startSpectate();
           }
-          else if(G.mode==='waves'&&NET.mode==='coop'){ startSpectate(); } // co-op permadeath — watch the squad; the horde keeps fighting under the host
+          else if(G.mode==='waves'&&NET.mode==='coop'){ if(G._bleedOut) startSpectate(); else enterDowned(); } // co-op DBNO — crawl, bleed out, get picked up; spectate only when the bleed clock runs dry
           else if(G.mode==='waves'||G.mode==='infected'||G.mode==='ops'){ endGame(false); }
           else { if(_dkDrop) dropMedkitAt(player.pos.x,player.pos.z); if(_amDrop) addLoot('ammo',player.pos.x-0.4,player.pos.z+0.35); if(G.mode==='kc') dropTag(player.pos.x,player.pos.z,true); else if(G.mode==='ffa'){ var la=G.lastAttackerBot; if(la){ la.kills=(la.kills||0)+1; G.enemyKills=Math.max(G.enemyKills,la.kills); } } else if(G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf'){ if(!_envD) G.enemyKills++; } if(G.mp&&+_byW>0){ (NET.killsBy=NET.killsBy||{})[_byW]=(NET.killsBy[_byW]||0)+1; } // my own 'dead' never echoes — log my killer locally so the host's ledger stays true
             var tr2=document.getElementById('teamRedNum'); if(tr2) tr2.textContent=G.enemyKills;
@@ -4466,7 +4469,7 @@
           it.mesh.rotation.y+=dt*1.5;
           if(it.kind!=='crate'&&it.kind!=='loadout') it.mesh.position.y=it.gy+0.45+Math.sin(performance.now()*0.003+i)*0.06;
           if(G.mode!=='royale'){ // field pickups take an F-press — no auto-vacuum mid-firefight
-            if((it.kind==='weap'||it.kind==='medkit'||it.kind==='supply') && G.respawnT<=0){ var d=Math.hypot(player.pos.x-it.x,player.pos.z-it.z); if(d<nearest){ nearest=d; nearWeap=it; } }
+            if((it.kind==='weap'||it.kind==='medkit'||it.kind==='supply') && G.respawnT<=0 && !G.downed){ var d=Math.hypot(player.pos.x-it.x,player.pos.z-it.z); if(d<nearest){ nearest=d; nearWeap=it; } }
             continue;
           }
           if(G.respawnT>0||G.dropping||G.gulag) continue;
@@ -4954,6 +4957,26 @@
         spectEl.innerHTML=on?'SPECTATING · '+String(name||'').replace(/[<>&]/g,'')+'<small style="display:block;font:700 10px Arial;letter-spacing:2px;color:#9fd2ff;margin-top:4px">CLICK TO SKIP TO RESULTS</small>':'';
         spectEl.style.display=on?'block':'none';
       }
+      /* ---- co-op DBNO: downed ≠ dead. Crawl at crawl speed with a 20s bleed clock;
+         a squadmate within reach holds F to pick you back up at 55hp. If the whole
+         squad is down the room wipes — the host's check counts downed as out. ---- */
+      var _bleedEl=null, _bleedFill=null, _bleedLbl=null;
+      function bleedHud(on){
+        if(!_bleedEl){ _bleedEl=document.createElement('div'); _bleedEl.id='bleedHud';
+          _bleedEl.innerHTML='<div class="blT">YOU ARE DOWN</div><div class="blB"><i></i></div><div class="blH">a squadmate can pick you up</div>';
+          document.getElementById('hud').appendChild(_bleedEl); _bleedFill=_bleedEl.querySelector('i'); _bleedLbl=_bleedEl.querySelector('.blH'); }
+        _bleedEl.style.display=on?'block':'none'; }
+      function bleedFill(f,txt){ if(_bleedFill) _bleedFill.style.width=Math.max(0,Math.min(100,f*100))+'%'; if(txt!=null&&_bleedLbl) _bleedLbl.textContent=txt; }
+      function enterDowned(){
+        G.downed=true; G.bleedT=20; G.revT=0; G.firing=false; G.crouch=true; G.slideT=0; G.ads=false;
+        centerMessage('YOU ARE DOWN — HOLD OUT',1800); feedMsg('<b>DOWNED</b> — crawl clear, a squadmate can pick you up'); sBeep(220,0.3,0.12,'triangle');
+        dmgVin.style.opacity='0.55'; bleedHud(true); bleedFill(1);
+      }
+      function reviveSelf(byName){
+        G.downed=false; G.bleedT=0; G.revT=0; bleedHud(false); dmgVin.style.opacity='0'; G.crouch=false;
+        player.hp=55; updateHealthHUD(); centerMessage('REVIVED — BACK IN THE FIGHT',1400); sBeep(700,0.15,0.08,'triangle'); sBeep(940,0.1,0.07,'triangle');
+        if(byName) feedMsg('<em>'+byName+'</em> picked you up');
+      }
       function startSpectate(){
         G.spect=true; G.respawnT=1e9;
         var alive=bots.filter(function(b){return !b.dead;});
@@ -5039,6 +5062,9 @@
           if(b.prot){ if(!b._psh){ b._psh=new THREE.Sprite(new THREE.SpriteMaterial({map:flashTex,transparent:true,opacity:0.35,color:0x66d5ff,blending:THREE.AdditiveBlending,depthWrite:false})); b._psh.scale.setScalar(2.0); scene.add(b._psh); }
             b._psh.position.set(b.pos.x,(b.pos.y||0)+1.1,b.pos.z); b._psh.material.opacity=0.25+0.15*Math.sin(performance.now()*0.012); }
           else if(b._psh){ scene.remove(b._psh); b._psh.material.dispose(); b._psh=null; }
+          if(b.down){ if(!b._dwn){ b._dwn=new THREE.Sprite(new THREE.SpriteMaterial({map:flashTex,transparent:true,opacity:0.9,color:0xffa02a,blending:THREE.AdditiveBlending,depthWrite:false})); b._dwn.scale.setScalar(1.15); scene.add(b._dwn); }
+            b._dwn.position.set(b.pos.x,(b.pos.y||0)+1.85,b.pos.z); b._dwn.material.opacity=0.5+0.35*Math.sin(performance.now()*0.01); } // pulsing amber beacon — "come pick me up"
+          else if(b._dwn){ scene.remove(b._dwn); b._dwn.material.dispose(); b._dwn=null; }
           if(u.model){ if(b.hitFlash>0){ b.hitFlash-=dt;
               if(!u.flashOn){ u.flashOn=true; u.hit=1; u.flashMats.forEach(function(mt){ mt.emissive.setHex(0x8a1a10); }); if(u.acts.hit) u.acts.hit.reset().setEffectiveWeight(0.6).play(); } }
             else if(u.flashOn){ u.flashOn=false; u.flashMats.forEach(function(mt){ mt.emissive.setHex(0); }); } }
@@ -5426,7 +5452,7 @@
         if(G.state!=='playing' || G.mantleT>0) return;
         if(G.slideT>0 && player.y<=0.001){ G.airVx=G.slideVx*0.95; G.airVz=G.slideVz*0.95; G.slideT=0; G.crouch=false; } // slide cancel keeps momentum
         else if(tryMantle()) return;
-        if(player.y<=floorAt(player.pos.x,player.pos.z,player.y)+0.02 && G.state==='playing'){ player.vy=6.0; audio(); sJump(); } }
+        if(player.y<=floorAt(player.pos.x,player.pos.z,player.y)+0.02 && G.state==='playing' && !G.downed){ player.vy=6.0; audio(); sJump(); } }
 
       // Touch: joystick + look-drag + buttons
       var stick={active:false,id:null,dx:0,dy:0};
@@ -5521,7 +5547,7 @@
       bindHold('lookR', function(){ lookHold.r=true; }, function(){ lookHold.r=false; });
       // touch: tap the interact prompt itself — there is no F key on phones
       var ipEl2=el('interactPrompt');
-      if(ipEl2) ipEl2.addEventListener('pointerdown', function(e){ if(G.state!=='playing'||G.paused) return; e.preventDefault(); if(nearStation) openBuyMenu(); else if(nearWeap) takeWeapPickup(); else if(!G.ads&&G.reloading<=0&&G.inspT<=0) G.inspT=2.6; });
+      if(ipEl2) ipEl2.addEventListener('pointerdown', function(e){ if(G.state!=='playing'||G.paused) return; e.preventDefault(); if(G.revTgt) G._revHold=true; else if(nearStation) openBuyMenu(); else if(nearWeap) takeWeapPickup(); else if(!G.ads&&G.reloading<=0&&G.inspT<=0) G.inspT=2.6; });
       // touch: tap the deploy timer to reopen the pre-match class panel
       var pmtEl=el('pmTimer');
       if(pmtEl){ if(isTouch){ var pms=pmtEl.querySelector('span'); if(pms) pms.textContent=' · TAP — LOADOUT'; }
@@ -5611,7 +5637,7 @@
         var _psp=playerSpawnPos(); player.pos.set(_psp[0],0,_psp[1]); player.yaw=(MAPCFG[pickMap]&&MAPCFG[pickMap].face)||0; player.pitch=0; player.hp=maxHp(); player.y=0; player.vy=0; G.mvVx=G.mvVz=0;
         G.time=(pickMode==='ops'?600:180); G.score=0; G.kills=0; G.wave=0; G.shots=0; G.hits=0;
         G.mode=pickMode; G.diff=pickDiff; G.hardcore=pickHC; G.weapon='m4'; G.wAmmo={}; MAG=30; buildGun('m4'); G.ammo=curMag(); G.reserve=(pickMode==='practice'?9999:Math.round(WEAPONS.m4.reserve*(LO.perk==='scav'?1.5:1)*(LO.nade==='frag3'?0.75:1))); G.reloading=0; G.nades=(LO.nade==='frag3'?3:(LO.nade==='mix'||LO.nade==='smk')?1:2); G.stuns=(LO.nade==='mix'?2:0); G.smokes=(LO.nade==='smk'?2:0); G.uavT=0; G.airReady=false; G.uavUsed=false; G.heliT=0; G.heliUsed=false; G.empT=0; G.empUsed=false; G.pingPt=null; G.pingCd=0; smokeClouds.length=0; G.teamKills=0; G.enemyKills=0; G.respawnT=0; G.shotLatch=false; G.combo=0; G.comboT=0; G.flashT=0; G.promotedLv=lvlOf(CAREER.xp);
-        G.spect=false; G.spectBot=null; spectTag(false); G.msnGrade=null; G.tgtHits=0; G.ops=(pickMode==='ops'?(pickOps||'holdline'):null); G.mp=!!(NET.wantMp&&NET.open);
+        G.spect=false; G.spectBot=null; spectTag(false); G.downed=false; G.bleedT=0; G.revT=0; G._revHold=false; bleedHud(false); G.msnGrade=null; G.tgtHits=0; G.ops=(pickMode==='ops'?(pickOps||'holdline'):null); G.mp=!!(NET.wantMp&&NET.open);
         player.armor=0; player.plates=0; player.kits=0; G.medT=0; G.cash=0; G.lastHurtT=0; G.dropping=false; G.gulag=null; G.gulagUsed=false; G.selfRevive=false; G.buyOpen=false; clearRoyaleExtras();
         G.fireT=0; G.cycleT=0; G.mantleT=0; G.mantleToY=0; G.lean=0; G.airVx=0; G.airVz=0; G.inspT=0; G.meleeT=0; G.cookT=0; G.throwT=0; G.tacT=0; G.tacB=0; G.adsB=0; G.flourT=0.9; G.camRoll=0; G.drawn={m4:true}; VMO.px=VMO.py=VMO.pz=VMO.rx=VMO.ry=VMO.rz=0;
         G.headshots=0; G.deaths=0; G.heat=0; G.careT=45+Math.random()*20; G.careIdx=0; G.weapRaise=1; G.landDip=0; G.sprintOut=0; G._wasSprint=false; G._atkLog={}; G.assists=0; G._cbOn=false; G.paused=false; G.countdown=3.0; G.prematch=((G.mode!=='royale'&&G.mode!=='ops'&&G.mode!=='practice')&&!TUT.active)?3.5:0; // short orbit — loading screen already covered the wait hidePm(); // class panel is opt-in during the flyover — L key or tap the deploy timer, it no longer force-opens over the match start G.mkT=0; G.mkCount=0; G.firstBloodDone=false; G.overtime=false; G.matchPoint=false; G.spawnProt=1.4; G.podium=null; G.killcamT=0; G.lastKC=null; G.cdShown=-1; G.crouch=false; G.eyeH=1.62; G.slideT=0; G.slideVx=0; G.slideVz=0; G.hpPoints=0; G.hpIdx=0; G.hpTimer=30; G.hpTick=0; G.lastAttackerName='Hostile';
@@ -5776,7 +5802,7 @@
           var _kw=(m.by===NET.id)?G.weapon:(kb&&((kb._pinfo&&kb._pinfo.weap)||kb.w)), _kwN=(_kw&&WEAPONS[_kw])?WEAPONS[_kw].name:'RIFLE'; // my own kill uses my current gun — my rig isn't in remotes
           NET.lastFeed=kname+' ▸ '+_kwN+' ▸ '+vname+(m.head?' · HEADSHOT':'');
           killfeed(kname+' <b>▸ '+_kwN+' ▸</b> <em>'+vname+'</em>'+(m.head?' · HEADSHOT':''));
-          if(vb){ vb.dead=true; vb.fallT=0.55; vb.hp=0; vb._deadT=performance.now(); }
+          if(vb){ vb.dead=true; vb.down=false; vb.fallT=0.55; vb.hp=0; vb._deadT=performance.now(); }
           var _dx=(m.p&&m.p.length===2)?+m.p[0]||0:(vb?(vb.npT?vb.npT.x:vb.pos.x):NaN), _dz=(m.p&&m.p.length===2)?+m.p[1]||0:(vb?(vb.npT?vb.npT.z:vb.pos.z):NaN);
           if(m.dk&&isFinite(_dx)&&isFinite(_dz)) dropMedkitAt(_dx,_dz); // ~1-in-3 corpses drop a kit — roll rides the wire so every client agrees
           if(m.am&&isFinite(_dx)&&isFinite(_dz)) addLoot('ammo',_dx-0.4,_dz+0.35); // ammo tin rides the same corpse roll — long matches starve reserves without it
@@ -5828,13 +5854,20 @@
         else if(m.t==='stn'){ if(G.state==='playing'&&isFinite(+m.x)&&isFinite(+m.z)) stunBurst(new THREE.Vector3(+m.x,+m.y||1,+m.z)); } // replays locally — on the sim host this blinds the REAL bots, so guest flashbangs work on the horde
         else if(m.t==='smk'){ if(G.state==='playing'&&isFinite(+m.x)&&isFinite(+m.z)) smokeBloom(new THREE.Vector3(+m.x,+m.y||0.4,+m.z)); } // the cloud lands on every client — host's _segSmoke now occludes its sims for real
         else if(m.t==='emp'){ if(G.state==='playing') G.empT=Math.max(G.empT||0,16); } // a remote DISRUPTOR pulse — only the sim host's empT jams the bots, everyone keeps the cosmetic flag
+        else if(m.t==='down'&&G.mp){ var _dr=NET.remotes[m.id]; if(_dr){ _dr.down=true; _dr.dead=false; }
+          var _dn2=(NET.roster.filter(function(p){return p.id===m.id;})[0]||{}).name||'Squadmate';
+          killfeed('<em>'+_dn2+'</em> is <b>DOWN</b>'); }
+        else if(m.t==='rev'&&G.mp){ var _vr2=NET.remotes[m.id]; if(_vr2) _vr2.down=false;
+          var _vn=(NET.roster.filter(function(p){return p.id===m.id;})[0]||{}).name||'Squadmate';
+          if(m.id===NET.id&&G.downed) reviveSelf(m.byN);
+          else killfeed('<em>'+(m.byN||'?')+'</em> revived <em>'+_vn+'</em>'); }
         else if(m.t==='wave'){ if(m.lost){ if(G.state==='playing') endGame(false); } // squad wiped — host called it
           else if(G.state==='playing'&&G.mode==='waves'){ var _nw=+m.n||G.wave; if(_nw>G.wave){ G.score+=250; scoreNum.textContent=G.score; feedMsg('Wave cleared <b>+250</b>'); } G.wave=_nw; waveLbl.textContent='WAVES · WAVE '+G.wave; // the host banked +250 in checkWave — guests mirror the same clear bonus
             G.nades=((LO.nade==='mix'||LO.nade==='smk')?1:2); if(LO.nade==='mix'){ G.stuns=2; } if(LO.nade==='smk'){ G.smokes=2; } // guests get the same per-wave resupply the host's startWave grants
             var _nn2=document.getElementById('nadeNum'); if(_nn2) _nn2.textContent=G.nades; var _sn4=document.getElementById('stunNum'); if(_sn4&&(LO.nade==='mix'||LO.nade==='smk')) _sn4.textContent='2';
             centerMessage('WAVE '+G.wave,1300); sWave(); feedMsg('Wave <b>'+G.wave+'</b> — hostiles inbound'); } }
         else if(m.t==='snap'&&m.s){ for(var id in m.s){ var b=NET.remotes[id]; if(!b||!b.np) continue; var s=m.s[id]; if(!s||!s.p) continue;
-          b.npT.set(+s.p[0]||0,+s.p[1]||0,+s.p[2]||0); b.npYaw=+s.yaw||0; b.npPitch=+s.pitch||0; if(typeof s.hp==='number') b.hp=s.hp; b.prot=!!s.pp;
+          b.npT.set(+s.p[0]||0,+s.p[1]||0,+s.p[2]||0); b.npYaw=+s.yaw||0; b.npPitch=+s.pitch||0; if(typeof s.hp==='number') b.hp=s.hp; b.prot=!!s.pp; b.down=!!s.dn;
           if(b.dead&&s.hp>0&&performance.now()-(b._deadT||0)>900) netRevive(b); } } // stale snaps carry the victim's pre-death hp — a real respawn can't happen inside ~1.6s, so revives need >900ms of dead time. Host's own sim bots share the remotes map — snap skips their local AI bodies
       }
       function netRevive(b){ // victim respawned — stand the rig back up at their new spawn
@@ -5982,7 +6015,7 @@
         else { opTurn(B.Head,side,0.55); opTurn(B.Spine02,side,0.18); }
       }
       function endGame(won){
-        G.state='over'; G.firing=false; G.paused=false; G.spect=false; spectTag(false); G.prematch=0; hidePm(); var _ptm=document.getElementById('pmTimer'); if(_ptm) _ptm.style.display='none';
+        G.state='over'; G.firing=false; G.paused=false; G.spect=false; spectTag(false); G.downed=false; G.bleedT=0; G.revT=0; G._revHold=false; bleedHud(false); G.prematch=0; hidePm(); var _ptm=document.getElementById('pmTimer'); if(_ptm) _ptm.style.display='none';
         if(G.mp) NET.send({t:'end'}); // when everyone reports done, the relay lobbies the room again
         setMusic(null); ambXStop();
         var _nw8=document.getElementById('nadeWarn'); if(_nw8) _nw8.style.display='none';
@@ -6834,13 +6867,30 @@
         // co-op never run this — they mirror the host's 'wave' broadcast
         if(G.mode==='waves'&&G.betweenT<=0&&!spawnQ.length&&aliveBots()===0&&(!G.mp||NET.mode!=='coop'||mpIsHost())) checkWave();
         if(G.betweenT>0){ G.betweenT-=dt; if(G.betweenT<=0) startWave(G.wave+1); }
-        // co-op squad wipe — the host watches the wire rigs; when every human is down the room loses together
-        if(NET.mode==='coop'&&G.mp&&mpIsHost()&&player.hp<=0){
+        // co-op squad wipe — the host watches the wire rigs; when every human is dead
+        // OR downed (nobody left to pick them up) the room loses together
+        if(NET.mode==='coop'&&G.mp&&mpIsHost()&&(player.hp<=0||G.downed)){
           G._wipeT=(G._wipeT||0)-dt;
           if(G._wipeT<=0){ G._wipeT=1;
             var _allGone=true;
-            for(var _wi=0;_wi<NET.roster.length;_wi++){ var _wp=NET.roster[_wi]; if(_wp.id===NET.id) continue; var _wr=NET.remotes[_wp.id]; if(_wr&&!_wr.dead&&_wr.hp>0){ _allGone=false; break; } }
+            for(var _wi=0;_wi<NET.roster.length;_wi++){ var _wp=NET.roster[_wi]; if(_wp.id===NET.id) continue; var _wr=NET.remotes[_wp.id]; if(_wr&&!_wr.dead&&!_wr.down&&_wr.hp>0){ _allGone=false; break; } }
             if(_allGone&&G.state==='playing'){ NET.send({t:'wave',lost:1}); endGame(false); } } }
+        // DBNO bleed clock — time and incoming hits drain it; at zero the downed
+        // becomes a real death through the normal damage path (sends 'dead')
+        if(G.downed){ G.bleedT-=dt; bleedFill(Math.max(0,G.bleedT)/20);
+          if(G.bleedT<=0){ G.downed=false; bleedHud(false); G._bleedOut=true; damagePlayer(2,null); G._bleedOut=false; } }
+        // revive — stand by a downed squadmate, hold F (or tap the prompt) for 2.2s
+        G.revTgt=null;
+        if(NET.mode==='coop'&&G.mp&&G.state==='playing'&&!G.downed&&G.respawnT<=0){
+          var _rv=null,_rd=3.2;
+          for(var _rk in NET.remotes){ var _rr=NET.remotes[_rk]; if(_rr.down&&!_rr.dead){ var _dd2=Math.hypot(player.pos.x-_rr.pos.x,player.pos.z-_rr.pos.z); if(_dd2<_rd){ _rd=_dd2; _rv=_rr; _rv._key=_rk; } } }
+          if(_rv){ G.revTgt=_rv; var _ipr=document.getElementById('interactPrompt');
+            if(keys['KeyF']||G._revHold){ G.revT=(G.revT||0)+dt;
+              if(_ipr){ _ipr.textContent='REVIVING '+(_rv.name||'SQUADMATE')+' · '+Math.min(100,(G.revT/2.2*100)|0)+'%'; _ipr.style.display='block'; }
+              if(G.revT>=2.2){ G.revT=0; G._revHold=false; NET.send({t:'rev',id:+_rv._key}); } }
+            else { G.revT=0; if(_ipr&&!nearWeap){ _ipr.textContent=(isTouch?'TAP — ':'HOLD F — ')+'REVIVE '+(_rv.name||'SQUADMATE'); _ipr.style.display='block'; } } }
+          else { G.revT=0; G._revHold=false; } }
+        else { G.revT=0; }
         // respawn (TDM/Dom)
         if(G.respawnT>0){ G.respawnT-=dt; gun.visible=false; if(G.respawnT<=0){ player.hp=maxHp(); updateHealthHUD(); var _rsp=playerRespawnPos(); player.pos.set(_rsp[0],0,_rsp[1]); player.yaw=(MAPCFG[pickMap]&&MAPCFG[pickMap].face)||0; player.y=0; player.vy=0; G.mvVx=G.mvVz=0; G.weapRaise=1; gun.visible=true; G.spawnProt=1.4; centerMessage('BACK IN — GO',900); if(!locked) tryLock(); } }
         if(G.spawnProt>0) G.spawnProt-=dt;
@@ -6890,10 +6940,10 @@
         if((G.countdown>0 && !G.dropping) || G.mantleT>0 || G.spect){ fwd=0; str=0; }
         // Touch sprint: stick pushed almost fully forward = sprint, same as holding Shift
         var touchSprint=stick.active && Math.hypot(stick.dx,stick.dy)>0.92 && fwd>0.3;
-        var sprint=((keys['ShiftLeft']||keys['ShiftRight'])||touchSprint) && fwd>0 && !G.ads && !G.crouch; sprintRef.sprint=sprint;
+        var sprint=((keys['ShiftLeft']||keys['ShiftRight'])||touchSprint) && fwd>0 && !G.ads && !G.crouch && !G.downed; sprintRef.sprint=sprint;
         if(!sprint&&G._wasSprint) G.sprintOut=0.12; // dropped the run — weapon raises before the next shot can land
         G._wasSprint=sprint;
-        var speed=(G.crouch?2.8:(sprint?8.3:5.2))*(LO.op==='recon'?1.04:1)*(curW().mv||1)*(G.ads?0.62:1); // aiming costs footing — no full-speed strafe-dancing on ADS
+        var speed=(G.crouch?2.8:(sprint?8.3:5.2))*(LO.op==='recon'?1.04:1)*(curW().mv||1)*(G.ads?0.62:1)*(G.downed?0.26:1); // aiming costs footing — no full-speed strafe-dancing on ADS; downed crawls
         if(sprint && G.tacT>0){ G.tacT-=dt; speed*=1.18; } else if(!sprint) G.tacT=0;
         var sin=Math.sin(player.yaw), cos=Math.cos(player.yaw);
         var mx=( -sin*fwd + cos*str ), mz=( -cos*fwd - sin*str );
@@ -6919,7 +6969,7 @@
           } else G._wedgeT=0; }
         if(G.slideT>0){ G.slDust=(G.slDust||0)-dt; if(G.slDust<=0){ G.slDust=0.07; try{ puffSmoke(new THREE.Vector3(player.pos.x,0.15,player.pos.z),1,0xcbbfa8); }catch(e){} } }
         // crouch eye height eases down / up
-        var targetEye=G.crouch?1.02:1.62; G.eyeH += (targetEye-G.eyeH)*Math.min(1,dt*11);
+        var targetEye=G.downed?0.62:(G.crouch?1.02:1.62); G.eyeH += (targetEye-G.eyeH)*Math.min(1,dt*11);
         // jump / gravity — floors are surfaces now: land on box tops, roofs, stairs — not just y=0
         var flY=floorAt(player.pos.x,player.pos.z,player.y);
         G._air=player.y>flY+0.02||player.vy>0.01;
@@ -7031,10 +7081,10 @@
         flashLight.intensity*=Math.pow(0.0001,dt*3);
         // firing
         if(G.sprintOut>0) G.sprintOut-=dt;
-        if(G.firing && G.respawnT<=0 && G.countdown<=0 && G.meleeT<=0 && G.cookT<=0 && !G.spect) playerShoot(now*1000);
+        if(G.firing && G.respawnT<=0 && G.countdown<=0 && G.meleeT<=0 && G.cookT<=0 && !G.spect && !G.downed) playerShoot(now*1000);
         if(G.mp&&NET.open&&now-(NET.sendT||0)>0.083){ NET.sendT=now;
           if(now-(NET.pingT||0)>4000){ NET.pingT=now; NET.send({t:'ping',t0:Date.now()}); }
-          NET.send({t:'s',p:[+player.pos.x.toFixed(2),+(player.y||0).toFixed(2),+player.pos.z.toFixed(2)],yaw:+player.yaw.toFixed(3),pitch:+player.pitch.toFixed(2),hp:Math.max(0,player.hp|0),pp:G.spawnProt>0?1:0}); // pp = spawn protection — remote rigs draw the shield shimmer
+          NET.send({t:'s',p:[+player.pos.x.toFixed(2),+(player.y||0).toFixed(2),+player.pos.z.toFixed(2)],yaw:+player.yaw.toFixed(3),pitch:+player.pitch.toFixed(2),hp:Math.max(0,player.hp|0),pp:G.spawnProt>0?1:0,dn:G.downed?1:0}); // pp = spawn protection — remote rigs draw the shield shimmer; dn = DBNO flag for mid-match joiners
           var _bs=null; // host: stream fill-bot states; the same tick sweeps for unreported bot deaths
           for(var _bid in NET.myBots){ var _mb=NET.myBots[_bid];
             if(_mb.dead){ if(!_mb._mpSent){ _mb._mpSent=1; // one report, whatever killed it — combat, zone, nades
@@ -7497,7 +7547,9 @@
               remotes:Object.keys(NET.remotes).map(function(id){ var b=NET.remotes[id]; return {id:+id===+id?+id:id,name:b.name,team:b.team,dead:!!b.dead,hp:b.hp,p:[+b.pos.x.toFixed(1),+b.pos.y.toFixed(1),+b.pos.z.toFixed(1)],t:b.npT?[+b.npT.x.toFixed(1),+b.npT.y.toFixed(1),+b.npT.z.toFixed(1)]:null,spd:+((b.npSpd||0)).toFixed(1),kind:b.mesh.userData.kind}; }),
               me:[+player.pos.x.toFixed(1),+(player.y||0).toFixed(1),+player.pos.z.toFixed(1)],yaw:+player.yaw.toFixed(2),deadSeen:NET.deadSeen||0,revived:NET.revived||0,lastFeed:NET.lastFeed||''}; };
             window.__netJoin=function(){ netJoin(); };
-            window.__wipeProbe=function(){ return {mode:NET.mode,mp:!!G.mp,host:mpIsHost(),hp:player.hp,spect:!!G.spect,state:G.state,paused:!!G.paused,respawnT:G.respawnT,wipeT:G._wipeT||0,roster:NET.roster.map(function(p){return p.id}),rdead:NET.roster.map(function(p){var r=NET.remotes[p.id];return p.id+':'+(r?!!r.dead:'norig')})}; };
+            window.__wipeProbe=function(){ var _dp=null; for(var _dk in NET.remotes){ var _dr=NET.remotes[_dk]; if(_dr.down&&!_dr.dead){ _dp=[+_dr.pos.x.toFixed(1),+_dr.pos.z.toFixed(1)]; break; } } return {mode:NET.mode,mp:!!G.mp,host:mpIsHost(),hp:player.hp,spect:!!G.spect,downed:!!G.downed,bleed:+(G.bleedT||0).toFixed(1),state:G.state,paused:!!G.paused,respawnT:G.respawnT,wipeT:G._wipeT||0,dpos:_dp,roster:NET.roster.map(function(p){return p.id}),rdead:NET.roster.map(function(p){var r=NET.remotes[p.id];return p.id+':'+(r?(r.dead?'dead':r.down?'down':'alive'):'norig')})}; };
+            window.__testTp=function(x,z){ player.pos.x=x; player.pos.z=z; }; // revive-range probes — walk without the nav headache
+            window.__testKey=function(c,on){ keys[c]=!!on; };
             window.__testTime=function(t){ G.time=t; }; // match-end probes — jump the clock without waiting it out
             window.__testCap=function(n){ G.teamKills=n; }; // score-cap probes — park one frag from the limit
             window.__mpShootAt=function(id){ var b=NET.remotes[id]; if(!b) return 'no remote'; // park 7m north of the rig, face it, fire once
