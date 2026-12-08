@@ -5759,7 +5759,7 @@
             if(_aMe){ G.score+=50; G.assists=(G.assists||0)+1; feedMsg('<b>ASSIST</b> on <em>'+vname+'</em> +50'); scoreNum.textContent=G.score; sHit(); } } }
         else if(m.t==='care'){ if(G.state==='playing'&&isFinite(+m.x)&&isFinite(+m.z)) fireCarePack(+m.x,+m.z); } // host's supply-drop broadcast — everyone spawns the same crate
         else if(m.t==='wave'){ if(m.lost){ if(G.state==='playing') endGame(false); } // squad wiped — host called it
-          else if(G.state==='playing'&&G.mode==='waves'){ G.wave=+m.n||G.wave; waveLbl.textContent='WAVES · WAVE '+G.wave;
+          else if(G.state==='playing'&&G.mode==='waves'){ var _nw=+m.n||G.wave; if(_nw>G.wave){ G.score+=250; scoreNum.textContent=G.score; feedMsg('Wave cleared <b>+250</b>'); } G.wave=_nw; waveLbl.textContent='WAVES · WAVE '+G.wave; // the host banked +250 in checkWave — guests mirror the same clear bonus
             G.nades=((LO.nade==='mix'||LO.nade==='smk')?1:2); if(LO.nade==='mix'){ G.stuns=2; } if(LO.nade==='smk'){ G.smokes=2; } // guests get the same per-wave resupply the host's startWave grants
             var _nn2=document.getElementById('nadeNum'); if(_nn2) _nn2.textContent=G.nades; var _sn4=document.getElementById('stunNum'); if(_sn4&&(LO.nade==='mix'||LO.nade==='smk')) _sn4.textContent='2';
             centerMessage('WAVE '+G.wave,1300); sWave(); feedMsg('Wave <b>'+G.wave+'</b> — hostiles inbound'); } }
