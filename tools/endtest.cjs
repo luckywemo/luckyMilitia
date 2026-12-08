@@ -32,8 +32,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await A.evaluate('__testTime(0.4)');
   const t1=Date.now(); let aOver=null,bOver=null;
   while(Date.now()-t1<8000){
-    const as=await A.evaluate('__shotInfo()').catch(()=>null);
-    const bs2=await B.evaluate('__shotInfo()').catch(()=>null);
+    const as=await A.evaluate('__shotInfo()').catch(e=>({_err:String(e).slice(0,120)}));
+    const bs2=await B.evaluate('__shotInfo()').catch(e=>({_err:String(e).slice(0,120)}));
+    console.log('  poll +'+(Date.now()-t1)+'ms  A:',as?as.state||as._err:'null',' B:',bs2?bs2.state||bs2._err:'null');
     if(as&&as.state==='over'&&!aOver) aOver=Date.now()-t1;
     if(bs2&&bs2.state==='over'&&!bOver) bOver=Date.now()-t1;
     if(aOver&&bOver) break; await sleep(300); }
