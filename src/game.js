@@ -2922,6 +2922,7 @@
         return g;
       }
       function removeBotMesh(b){ scene.remove(b.mesh); var u=b.mesh.userData;
+        if(b._psh){ scene.remove(b._psh); b._psh.material.dispose(); b._psh=null; } // spawn-prot shimmer — leaks a floating sprite otherwise
         if(u.op && u.gunHolder.parent===scene) scene.remove(u.gunHolder);
         if(u.flashMats) u.flashMats.forEach(function(m){ m.dispose(); });      // per-bot material clones — dead bots were leaking GPU memory every death
         if(u.mark){ if(u.mark.geometry) u.mark.geometry.dispose(); if(u.mark.material) u.mark.material.dispose(); }
@@ -5031,7 +5032,10 @@
           u.barBg.quaternion.copy(camera.quaternion); u.barFg.quaternion.copy(camera.quaternion);
           var _nf=Math.max(0,b.hp/b.maxHp);
           u.barFg.scale.x=_nf; u.barFg.position.x=-(1-_nf)*0.42;
-          u.barFg.material.color.setHex(b.team===0?0x3aa0ff:(_nf>0.45?0xe0523a:0xff2d16));
+          u.barFg.material.color.setHex(b.prot?0x54d8ff:(b.team===0?0x3aa0ff:(_nf>0.45?0xe0523a:0xff2d16))); // cyan bar = spawn-protected — your rounds aren't broken, they're shielded
+          if(b.prot){ if(!b._psh){ b._psh=new THREE.Sprite(new THREE.SpriteMaterial({map:flashTex,transparent:true,opacity:0.35,color:0x66d5ff,blending:THREE.AdditiveBlending,depthWrite:false})); b._psh.scale.setScalar(2.0); scene.add(b._psh); }
+            b._psh.position.set(b.pos.x,(b.pos.y||0)+1.1,b.pos.z); b._psh.material.opacity=0.25+0.15*Math.sin(performance.now()*0.012); }
+          else if(b._psh){ scene.remove(b._psh); b._psh.material.dispose(); b._psh=null; }
           if(u.model){ if(b.hitFlash>0){ b.hitFlash-=dt;
               if(!u.flashOn){ u.flashOn=true; u.hit=1; u.flashMats.forEach(function(mt){ mt.emissive.setHex(0x8a1a10); }); if(u.acts.hit) u.acts.hit.reset().setEffectiveWeight(0.6).play(); } }
             else if(u.flashOn){ u.flashOn=false; u.flashMats.forEach(function(mt){ mt.emissive.setHex(0); }); } }
@@ -5719,6 +5723,7 @@
           NET.myBots={}; NET.botIdQ={0:[],1:[]}; NET.roomBots=(m.bots||[]).slice(); // late joiners inherit the room's fill bots
           pickMode='tdm'; pickDiff='regular'; pickMap=m.map||pickMap; NET.roomMap=m.map||'yard';
           NET.roster=(m.players||[]).slice(); mpRoomShow(); return; }
+        if(m.t==='pong'){ NET.pingMs=Date.now()-(+m.t0||Date.now()); return; }
         if(m.t==='rank'){ for(var _rk=0;_rk<NET.roster.length;_rk++){ if(NET.roster[_rk].id===m.id){ NET.roster[_rk].lv=+m.lv||1; NET.roster[_rk].sr=+m.sr|0; break; } }
           var _rrb=NET.remotes[m.id]; if(_rrb&&_rrb._pinfo){ _rrb._pinfo.lv=+m.lv||1; _rrb._pinfo.sr=+m.sr|0; } // mid-session promotion — badge stays fresh on every screen
           if(NET.inRoom) mpRoomRender(); return; }
@@ -5732,6 +5737,7 @@
             mpRoomRender(); }
           else if(m.t==='start'){ var ss=el('mpRoomSub'); if(ss) ss.textContent='ALL READY — DEPLOYING…';
             var dd2=el('mpDeploy'); if(dd2) dd2.textContent='DEPLOYING…';
+            if(m.map&&MAPCFG[m.map]) pickMap=m.map; // the room rotates arenas — honor the host's pick for this round
             var _sq=NET.joinSeq; setTimeout(function(){ if(_sq===NET.joinSeq) mpStartNow(); }, Math.max(0,Math.min(8000,+m.d||1200))); } // a stale timer must not deploy a different room
           else if(m.t==='lobby'){ NET.liveJoin=false; mpRoomRender(); } // the live match ended — the room we joined is open now
           else if(m.t==='+b'&&m.b){ for(var _bi=0;_bi<NET.roomBots.length;_bi++){ if(NET.roomBots[_bi].id===m.b.id){ NET.roomBots[_bi]=m.b; break; } } if(_bi===NET.roomBots.length) NET.roomBots.push(m.b); } // fills arriving mid-lobby queue for deploy — newest announce wins on recycled ids
@@ -5824,7 +5830,7 @@
             var _nn2=document.getElementById('nadeNum'); if(_nn2) _nn2.textContent=G.nades; var _sn4=document.getElementById('stunNum'); if(_sn4&&(LO.nade==='mix'||LO.nade==='smk')) _sn4.textContent='2';
             centerMessage('WAVE '+G.wave,1300); sWave(); feedMsg('Wave <b>'+G.wave+'</b> — hostiles inbound'); } }
         else if(m.t==='snap'&&m.s){ for(var id in m.s){ var b=NET.remotes[id]; if(!b||!b.np) continue; var s=m.s[id]; if(!s||!s.p) continue;
-          b.npT.set(+s.p[0]||0,+s.p[1]||0,+s.p[2]||0); b.npYaw=+s.yaw||0; b.npPitch=+s.pitch||0; if(typeof s.hp==='number') b.hp=s.hp;
+          b.npT.set(+s.p[0]||0,+s.p[1]||0,+s.p[2]||0); b.npYaw=+s.yaw||0; b.npPitch=+s.pitch||0; if(typeof s.hp==='number') b.hp=s.hp; b.prot=!!s.pp;
           if(b.dead&&s.hp>0&&performance.now()-(b._deadT||0)>900) netRevive(b); } } // stale snaps carry the victim's pre-death hp — a real respawn can't happen inside ~1.6s, so revives need >900ms of dead time. Host's own sim bots share the remotes map — snap skips their local AI bodies
       }
       function netRevive(b){ // victim respawned — stand the rig back up at their new spawn
@@ -6277,7 +6283,9 @@
           if(de.requestFullscreen && !document.fullscreenElement){ var r=de.requestFullscreen(); if(r&&r.then) r.then(doLock,doLock); else doLock(); } else doLock();
         }catch(e){} }
       el('startBtn').addEventListener('click', function(){ tryLandscapeLock(); startGame(); });
-      el('againBtn').addEventListener('click', function(){ tryLandscapeLock(); startGame(); });
+      el('againBtn').addEventListener('click', function(){ tryLandscapeLock();
+        if(G.mp&&NET.open){ NET.send({t:'ready',on:true}); el('endOverlay').style.display='none'; el('endCard').style.display='none'; mpRoomShow(); return; } // MP 'play again' = ready up — the room restarts when the lobby fills
+        startGame(); });
       function backToLobby(){
         G.podium=null; G.killcamT=0; showKillcamBanner(false); G.prematch=0; hidePm(); var _ptm2=document.getElementById('pmTimer'); if(_ptm2) _ptm2.style.display='none';
         G.state='menu'; G.paused=false; G.firing=false;
@@ -6636,7 +6644,7 @@
           d.innerHTML='<span class="scTag '+tagCls+'">'+tagTxt+'</span><span class="scName">'+name+'</span><span style="font-weight:800;">'+hpTxt+'</span><span class="scHp"><i style="width:'+hpPct+'%"></i></span><span style="min-width:86px;text-align:right;color:var(--dim);font-size:12px;">'+extra+'</span>';
           host.appendChild(d);
         }
-        row(playerName()+' (You)','YOU · '+rankTier(CAREER.sr||0).label,'you','me', Math.ceil(player.hp)+' HP', Math.max(0,Math.round(player.hp/maxHp()*100)), G.kills+' elims · '+G.score+' pts');
+        row(playerName()+' (You)','YOU · '+rankTier(CAREER.sr||0).label+(NET.pingMs!=null?' · '+Math.max(0,Math.round(NET.pingMs))+'ms':''),'you','me', Math.ceil(player.hp)+' HP', Math.max(0,Math.round(player.hp/maxHp()*100)), G.kills+' elims · '+G.score+' pts');
         var sorted=bots.slice().sort(function(a,b2){ return (a.dead-b2.dead) || (b2.hp-a.hp); });
         sorted.forEach(function(b){ var _pi=b.np&&b._pinfo; row(b.name||'Hostile',_pi?('LV '+(_pi.lv||1)+' · '+rankTier(_pi.sr||0).label):(G.mp&&b.team===NET.team?'ALLY':'ENEMY'),(G.mp&&b.team===NET.team)?'you':'foe', b.dead?'down':'', b.dead?'ELIMINATED':Math.ceil(b.hp)+' HP', Math.max(0,Math.round(b.hp/b.maxHp*100)), b.dead?'DOWN':((_pi?(NET.killsBy[b._pinfo.id]|0):(b.kills||0))+' elims')); });
         var d2=document.createElement('div'); d2.className='scRow';
@@ -7021,7 +7029,8 @@
         if(G.sprintOut>0) G.sprintOut-=dt;
         if(G.firing && G.respawnT<=0 && G.countdown<=0 && G.meleeT<=0 && G.cookT<=0 && !G.spect) playerShoot(now*1000);
         if(G.mp&&NET.open&&now-(NET.sendT||0)>0.083){ NET.sendT=now;
-          NET.send({t:'s',p:[+player.pos.x.toFixed(2),+(player.y||0).toFixed(2),+player.pos.z.toFixed(2)],yaw:+player.yaw.toFixed(3),pitch:+player.pitch.toFixed(2),hp:Math.max(0,player.hp|0)});
+          if(now-(NET.pingT||0)>4000){ NET.pingT=now; NET.send({t:'ping',t0:Date.now()}); }
+          NET.send({t:'s',p:[+player.pos.x.toFixed(2),+(player.y||0).toFixed(2),+player.pos.z.toFixed(2)],yaw:+player.yaw.toFixed(3),pitch:+player.pitch.toFixed(2),hp:Math.max(0,player.hp|0),pp:G.spawnProt>0?1:0}); // pp = spawn protection — remote rigs draw the shield shimmer
           var _bs=null; // host: stream fill-bot states; the same tick sweeps for unreported bot deaths
           for(var _bid in NET.myBots){ var _mb=NET.myBots[_bid];
             if(_mb.dead){ if(!_mb._mpSent){ _mb._mpSent=1; // one report, whatever killed it — combat, zone, nades

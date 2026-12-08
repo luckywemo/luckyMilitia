@@ -31,16 +31,22 @@ module.exports = function attachMP(server) {
   }
   function pub(p) { return { id: p.id, name: p.name, char: p.char, weap: p.weap, team: p.team, lv: p.lv || 1, sr: p.sr || 0, last: p.last, ready: !!p.ready }; }
 
-  // everyone in the lobby ready (>=2) → one synced start so the whole room drops together
+  const MAP_ROT = ['yard', 'frost', 'rust']; // room rotates through these each round — pinned 'yard' gets old fast
+
+  // everyone in the lobby ready (>=2) → one synced start so the whole room drops together.
+  // If all-but-laggards have been ready 20s, drop anyway — one AFK must not hold the room.
   function maybeStart(room) {
     if (!room || room.phase === 'live' || room.players.size < 2) return;
-    let all = true;
-    room.players.forEach(p => { if (!p.ready) all = false; });
-    if (!all) return;
+    let all = true, ready = 0;
+    room.players.forEach(p => { if (p.ready) ready++; else all = false; });
+    if (!all && !(ready >= 2 && room.rdySince && Date.now() - room.rdySince > 20000)) return;
     room.phase = 'live';
+    room.rdySince = 0;
+    if (room.rounds) room.map = MAP_ROT[(MAP_ROT.indexOf(room.map) + 1) % MAP_ROT.length]; // rotate after round 1 — the room's own map comes first
+    room.rounds = (room.rounds || 0) + 1;
     room.players.forEach(p => { p.ready = false; }); // clear for late joiners — they start on their own ready
-    bcast(room, { t: 'start', d: 1500 });
-    console.log('mp: ' + room.key + ' starting (' + room.players.size + ' players)');
+    bcast(room, { t: 'start', d: 1500, map: room.map });
+    console.log('mp: ' + room.key + ' starting (' + room.players.size + ' players) on ' + room.map);
   }
 
   function checkAllEnded(room) {
@@ -48,7 +54,7 @@ module.exports = function attachMP(server) {
     // so a zombie leaving mid-'live' un-sticks the survivors who already sent end
     let all = room.phase === 'live' && room.players.size > 0;
     room.players.forEach(p => { if (!p.ended) all = false; });
-    if (all) { room.phase = 'lobby'; room.players.forEach(p => { p.ended = false; p.ready = false; });
+    if (all) { room.phase = 'lobby'; room.rdySince = 0; room.players.forEach(p => { p.ended = false; p.ready = false; });
       room.bots.forEach(b => dropBot(room, b)); // fill bots belong to the match — lobby wipes them
       bcast(room, { t: 'lobby' }); } // mid-match joiners waiting in the room learn the lobby just opened
   }
@@ -94,9 +100,13 @@ module.exports = function attachMP(server) {
       }
       if (m.t === 'ready') {
         me.ready = m.on !== false;
+        if (me.ready && !room.rdySince) room.rdySince = Date.now(); // first ready stamps the clock — 20s of laggards and we drop without them
+        if (!me.ready) { let any = false; room.players.forEach(p => { if (p.ready) any = true; }); if (!any) room.rdySince = 0; } // everyone backed out — re-arm the clock
         bcast(room, { t: 'ready', id: me.id, on: me.ready });
-        if (room.phase === 'live' && me.ready) send(ws, { t: 'start', d: 800 }); // match already going — drop straight in
+        if (room.phase === 'live' && me.ready) send(ws, { t: 'start', d: 800, map: room.map }); // match already going — drop straight in
         else maybeStart(room);
+      } else if (m.t === 'ping') {
+        send(ws, { t: 'pong', t0: m.t0 }); // app-level RTT — browser ws can't time ping frames
       } else if (m.t === 'team') {
         // lobby-phase team switching — honor it if the target side has a free slot
         const want = +m.team;
@@ -233,6 +243,7 @@ module.exports = function attachMP(server) {
   setInterval(() => {
     try {
       rooms.forEach(room => {
+        maybeStart(room); // laggard timeout fires here — ready msgs alone can't trigger it
         const s = {}; let any = false;
         room.players.forEach(p => { if (p.last) { s[p.id] = p.last; any = true; } });
         room.bots.forEach(b => { if (b.last) { s[b.id] = b.last; any = true; } });
