@@ -90,7 +90,7 @@ module.exports = function attachMP(server) {
         if (m.resume != null) {
           ghostId = +m.resume | 0;
           rooms.forEach(r => { if (room) return; const g = r.ghosts && r.ghosts.get(ghostId);
-            if (g && g.until > Date.now() && g.name === name) { room = r; ghost = g; } });
+            if (g && g.until > Date.now() && g.name === name && r.players.size < (MODE_CAP[r.mode] || MAXP)) { room = r; ghost = g; } }); // a filled room can't take the ghost back — fresh seat elsewhere
           if (ghost) room.ghosts.delete(ghostId);
         }
         if (!room) room = pickRoom(String(m.map || 'yard').slice(0, 24), mode, +m.sr | 0);
@@ -112,8 +112,10 @@ module.exports = function attachMP(server) {
           ready: false,
           // joining mid-match = already "done" for this round — otherwise a live-phase
           // joiner who never sends 'end' blocks the all-ended lobby reset forever.
+          // 'live' (truthy) also marks them as NEVER having been in this match — the
+          // ready handler only fast-drops those, not players who just finished a round.
           // A RESUMED player is back in the match — they send 'end' like everyone else.
-          ended: room.phase === 'live' && !ghost,
+          ended: room.phase === 'live' && !ghost ? 'live' : false,
         };
         room.players.set(me.id, me);
         send(ws, { t: 'welcome', v: 3, id: me.id, team: me.team, map: room.map, mode: room.mode, phase: room.phase, rs: ghost ? 1 : 0, players: [...room.players.values()].map(pub), bots: [...room.bots.values()].map(botPub) });
@@ -126,7 +128,7 @@ module.exports = function attachMP(server) {
         if (me.ready && !room.rdySince) room.rdySince = Date.now(); // first ready stamps the clock — 20s of laggards and we drop without them
         if (!me.ready) { let any = false; room.players.forEach(p => { if (p.ready) any = true; }); if (!any) room.rdySince = 0; } // everyone backed out — re-arm the clock
         bcast(room, { t: 'ready', id: me.id, on: me.ready });
-        if (room.phase === 'live' && me.ready) send(ws, { t: 'start', d: 800, map: room.map }); // match already going — drop straight in
+        if (room.phase === 'live' && me.ready && me.ended === 'live') send(ws, { t: 'start', d: 800, map: room.map }); // only mid-match JOINERS fast-drop — a player who just ended gets re-dropped into a dead match otherwise
         else maybeStart(room);
       } else if (m.t === 'ping') {
         send(ws, { t: 'pong', t0: m.t0 }); // app-level RTT — browser ws can't time ping frames

@@ -4393,6 +4393,10 @@
           var _wf=null,_wc=0;
           for(var _wi=0;_wi<royaleLoot.length;_wi++){ var _it2=royaleLoot[_wi]; if(_it2.kind==='weap'){ _wc++; if(!_wf) _wf=_it2; } }
           if(_wc>24&&_wf){ scene.remove(_wf.mesh); if(_wf.mesh.geometry) _wf.mesh.geometry.dispose(); royaleLoot.splice(royaleLoot.indexOf(_wf),1); } }
+        if(kind==='ammo'){ // tins cap at 14 — 40% of every corpse adds up fast in a long TDM
+          var _af=null,_ac=0;
+          for(var _ai2=0;_ai2<royaleLoot.length;_ai2++){ var _it3=royaleLoot[_ai2]; if(_it3.kind==='ammo'){ _ac++; if(!_af) _af=_it3; } }
+          if(_ac>14&&_af){ scene.remove(_af.mesh); if(_af.mesh.geometry) _af.mesh.geometry.dispose(); royaleLoot.splice(royaleLoot.indexOf(_af),1); } }
       }
       function takeLoot(it){
         var k=it.kind;
@@ -4968,7 +4972,7 @@
         _bleedEl.style.display=on?'block':'none'; }
       function bleedFill(f,txt){ if(_bleedFill) _bleedFill.style.width=Math.max(0,Math.min(100,f*100))+'%'; if(txt!=null&&_bleedLbl) _bleedLbl.textContent=txt; }
       function enterDowned(){
-        G.downed=true; G.bleedT=20; G.revT=0; G.firing=false; G.crouch=true; G.slideT=0; G.ads=false;
+        G.downed=true; G.bleedT=20; G.revT=0; G.firing=false; G.crouch=true; G.slideT=0; G.ads=false; G.weapRaise=1;
         centerMessage('YOU ARE DOWN — HOLD OUT',1800); feedMsg('<b>DOWNED</b> — crawl clear, a squadmate can pick you up'); sBeep(220,0.3,0.12,'triangle');
         dmgVin.style.opacity='0.55'; bleedHud(true); bleedFill(1);
       }
@@ -5712,6 +5716,7 @@
       NET.send=function(o){ if(NET.ws&&NET.open) NET.ws.send(JSON.stringify(o)); };
       function mpCardState(t){ var c=document.querySelector('.featCard[data-mp] i'); if(c) c.textContent=t; }
       function netJoin(){
+        if(NET.resumeId==null){ try{ var _sl=JSON.parse(sessionStorage.getItem('lm_mpslot')||'null'); if(_sl&&Date.now()-_sl.t<60000) NET.resumeId=_sl.id; }catch(e){} } // reload-resume — the slot id survives the page; the relay's 60s ghost decides if it's still claimable
         if(NET.ws){ // already connected — detach the dead socket's handlers so its async onclose can't stomp the fresh session
           try{ NET.ws.onclose=null; NET.ws.onmessage=null; NET.ws.onopen=null; NET.ws.close(); }catch(e){}
           NET.ws=null; NET.open=false; G.mp=false; for(var id0 in NET.remotes) netDrop(id0); } // rejoining mid-match: drop remotes AND the mp flag
@@ -5725,7 +5730,7 @@
           NET.ws.onclose=function(){ var was=G.mp, want=NET.wantMp, inRm=NET.inRoom; NET.open=false; NET.wantMp=false; NET.inRoom=false; for(var id in NET.remotes) netDrop(id);
             if((was||inRm)&&NET.resumeId!=null){ // dropped mid-room — the relay ghosts our slot for 60s; go reclaim it
               try{ lmToast('Connection dropped — rejoining…'); }catch(e){}
-              setTimeout(function(){ netJoin(); },1400); return; }
+              NET.wantMp=true; setTimeout(function(){ if(NET.wantMp) netJoin(); },1400); return; } // a LEAVE during the delay must cancel the rejoin — wantMp is the flag netLeave clears
             if(inRm){ var sub=el('mpRoomSub'); if(sub) sub.textContent='CONNECTION LOST — LEAVE AND REJOIN'; }
             if(was){ G.mp=false; mpCardState('FIND A ROOM'); try{ lmToast('Disconnected from match server.'); }catch(e){} }
             else if(want){ // socket died before welcome — no relay listening (static host / server down)
