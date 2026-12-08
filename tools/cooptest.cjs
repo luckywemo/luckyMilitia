@@ -136,6 +136,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
 
   // P4 — guest dies → spectates (co-op permadeath); host's match must stay live
+  await HOST.evaluate('__testTime(120)'); // headless evals crawl under SwiftShader — reset the match clock so a 3:00 timeout can't end the game mid-probe
   await GUEST.evaluate('__testGod(0); __testHurt(999)');
   await sleep(1500);
   const gSpec = await GUEST.evaluate('__shotInfo()');
@@ -146,6 +147,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('host while guest dead:', JSON.stringify({ state: hostStill.state, t: hostStill.t }));
 
   // P5 — host dies too → squad wipe → 'wave lost' broadcast ends the guest's spectate too
+  console.log('host pre-death probe:', await HOST.evaluate('JSON.stringify(__wipeProbe())').catch(() => 'n/a'));
   await HOST.evaluate('__testGod(0); __testHurt(999)');
   const t4 = Date.now(); let wipeOk = false, hostEnd = 'playing';
   while (Date.now() - t4 < 12000) {
@@ -155,6 +157,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (gs && gs.state !== 'playing' && hs && hs.state !== 'playing') { wipeOk = true; break; }
     await sleep(700);
   }
+  if (!wipeOk) console.log('host post-death probe:', await HOST.evaluate('JSON.stringify(__wipeProbe())').catch(() => 'n/a'));
   const hEnd = await HOST.evaluate('__shotInfo()');
   console.log('end states — host:', hEnd.state, '| guest:', await GUEST.evaluate('__shotInfo().state'));
 

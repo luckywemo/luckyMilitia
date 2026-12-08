@@ -175,7 +175,7 @@ module.exports = function attachMP(server) {
       } else if (m.t === 'dead') {
         // victim self-reports death — everyone marks the rig + killfeed
         console.log('mp: ' + me.name + ' died (by ' + (m.by || 0) + ') in ' + room.key);
-        bcast(room, { t: 'dead', id: me.id, by: (typeof m.by === 'string' && room.bots.has(m.by)) ? m.by : (+m.by || 0), head: !!m.head, byS: (m.byS === 0 || m.byS === 1) ? m.byS : null, byN: typeof m.byN === 'string' ? m.byN.slice(0, 24) : null, p: Array.isArray(m.p) && m.p.length === 2 ? m.p.map(v => (Number.isFinite(+v) ? +v : 0)) : null, dk: !!m.dk,
+        bcast(room, { t: 'dead', id: me.id, by: (typeof m.by === 'string' && room.bots.has(m.by)) ? m.by : (+m.by || 0), head: !!m.head, byS: (m.byS === 0 || m.byS === 1) ? m.byS : null, byN: typeof m.byN === 'string' ? m.byN.slice(0, 24) : null, p: Array.isArray(m.p) && m.p.length === 2 ? m.p.map(v => (Number.isFinite(+v) ? +v : 0)) : null, dk: !!m.dk, am: !!m.am,
           ld: (m.ld && typeof m.ld.w === 'string') ? { w: m.ld.w.slice(0, 16), x: +m.ld.x || 0, z: +m.ld.z || 0, ammo: +m.ld.ammo | 0, res: +m.ld.res | 0 } : null,
           as: Array.isArray(m.as) ? m.as.slice(0, 8).map(v => (typeof v === 'string' ? v.slice(0, 24) : (+v || 0))) : null }, ws);
       } else if (m.t === 'care') {
