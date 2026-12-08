@@ -44,6 +44,8 @@ module.exports = function attachMP(server) {
   }
 
   wss.on('connection', ws => {
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
     let me = null, room = null;
     ws.on('message', raw => {
       try {
@@ -97,7 +99,11 @@ module.exports = function attachMP(server) {
         if (all) { room.phase = 'lobby'; room.players.forEach(p => { p.ended = false; p.ready = false; });
           room.bots.forEach(b => dropBot(room, b)); } // fill bots belong to the match — lobby wipes them
       } else if (m.t === 'botadd' && m.b && typeof m.b.id === 'string') {
-        // host declares a sim bot — capped, sanitized, announced to everyone else
+        // host declares a sim bot — capped, sanitized, announced to everyone else.
+        // Host-only: the room's lowest id owns the AI — a guest declaring sims could
+        // spawn fill of their own and farm kills on bots they control.
+        let host = Infinity; room.players.forEach(p => { if (p.id < host) host = p.id; });
+        if (me.id !== host) return;
         const id = m.b.id.slice(0, 24);
         if (room.bots.size < (room.mode === 'coop' ? 18 : 12) && m.b.id.length <= 24) {
           const ex = room.bots.get(id);
@@ -199,6 +205,19 @@ module.exports = function attachMP(server) {
     });
     ws.on('error', () => {});
   });
+
+  // heartbeat — a zombie socket (dead wifi, sleeping laptop) never fires 'close', so
+  // it would sit in room.players forever: blocks the all-ended lobby reset and keeps
+  // a gone player as the room host. Browsers answer ping frames natively.
+  setInterval(() => {
+    try {
+      wss.clients.forEach(ws => {
+        if (!ws.isAlive) return ws.terminate();
+        ws.isAlive = false;
+        try { ws.ping(); } catch (e) {}
+      });
+    } catch (e) { /* sweep must not take the relay down */ }
+  }, 30000);
 
   // state fan-out @ ~15Hz — one snapshot per room, everyone sees everyone
   setInterval(() => {

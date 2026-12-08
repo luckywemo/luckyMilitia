@@ -5835,7 +5835,7 @@
       function mpRoomRender(){
         var mapL=(MAPCFG[NET.roomMap]||{}).label||'TRAINING YARD';
         var nR=0; NET.roster.forEach(function(p){ if(p.ready) nR++; });
-        var modeL=NET.mode==='duel'?'1V1 DUEL · FIRST TO 20':'TEAM DEATHMATCH';
+        var modeL=NET.mode==='duel'?'1V1 DUEL · FIRST TO 20':(NET.mode==='coop'?'CO-OP WAVES · SURVIVE 3:00':'TEAM DEATHMATCH');
         var sub=el('mpRoomSub'); if(sub) sub.textContent=mapL+' · '+modeL+' · '+NET.roster.length+' FIGHTER'+(NET.roster.length===1?'':'S')
           +(NET.roster.length<2?' — WAITING FOR PLAYERS':' · '+nR+'/'+NET.roster.length+' READY'+(NET.ready&&nR<NET.roster.length?' — WAITING':''));
         var mt=el('mpModeTdm'), md=el('mpModeDuel'), mc=el('mpModeCoop'), tb=el('mpTeamBlue'), tr=el('mpTeamRed');
