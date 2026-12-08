@@ -122,7 +122,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const t1 = Date.now();
     while (Date.now() - t1 < 16000) {
       const n2 = await A.evaluate('(__testStun(60),__net())'), _s2 = await B.evaluate('__testStun(60)').catch(() => null);
-      if ((n2.deadSeen || 0) > d0) { rigDeadOk = true; feedOk = /You ▸ AR ▸/.test(n2.lastFeed || ''); break; }
+      if ((n2.deadSeen || 0) > d0) { rigDeadOk = true; feedOk = /You ▸ .+? ▸/.test(n2.lastFeed || ''); break; } // feed now names the real weapon — assert the killer▸weapon▸victim shape, not a fixed gun
       await sleep(400);
     }
     const n2 = await A.evaluate('__net()');

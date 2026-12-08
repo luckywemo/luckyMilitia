@@ -3941,7 +3941,9 @@
           else if(G.mode==='waves'&&NET.mode==='coop'){ startSpectate(); } // co-op permadeath — watch the squad; the horde keeps fighting under the host
           else if(G.mode==='waves'||G.mode==='infected'||G.mode==='ops'){ endGame(false); }
           else { if(_dkDrop) dropMedkitAt(player.pos.x,player.pos.z); if(G.mode==='kc') dropTag(player.pos.x,player.pos.z,true); else if(G.mode==='ffa'){ var la=G.lastAttackerBot; if(la){ la.kills=(la.kills||0)+1; G.enemyKills=Math.max(G.enemyKills,la.kills); } } else if(G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf'){ if(!_envD) G.enemyKills++; } if(G.mp&&+_byW>0){ (NET.killsBy=NET.killsBy||{})[_byW]=(NET.killsBy[_byW]||0)+1; } // my own 'dead' never echoes — log my killer locally so the host's ledger stays true
-            var tr2=document.getElementById('teamRedNum'); if(tr2) tr2.textContent=G.enemyKills; killfeed('<em>'+G.lastAttackerName+'</em> <b>▸ AR ▸</b> You');
+            var tr2=document.getElementById('teamRedNum'); if(tr2) tr2.textContent=G.enemyKills;
+            var _okw=(G.lastAttackerBot&&((G.lastAttackerBot._pinfo&&G.lastAttackerBot._pinfo.weap)||G.lastAttackerBot.w))||(NET.remotes[G._netKiller]&&NET.remotes[G._netKiller]._pinfo&&NET.remotes[G._netKiller]._pinfo.weap);
+            killfeed('<em>'+G.lastAttackerName+'</em> <b>▸ '+((_okw&&WEAPONS[_okw])?WEAPONS[_okw].name:'RIFLE')+' ▸</b> You');
             var _cap=(G.mode==='tdm' && G.enemyKills>=(G.mp&&NET.mode==='duel'?20:40)) || (G.mode==='duel' && G.enemyKills>=10) || (G.mode==='ffa' && G.enemyKills>=30);
             if(_cap){ if(!G.mp||NET.serverV<3||!NET.scoreSeen) endGame(false); else if(mpIsHost()){ var _wp=null; if(NET.mode==='duel'){ for(var _wi2=0;_wi2<NET.roster.length;_wi2++){ var _wp2=NET.roster[_wi2]; if(_wp2&&_wp2.id!==NET.id){ _wp=_wp2.id; break; } } mpEndMatch(null,_wp||(+_byW>0?+_byW:null)); } else mpEndMatch(1-NET.team); } // host dies to a cap frag → call it; guests wait one packet for 'over'
               else { centerMessage('ELIMINATED — RESPAWNING',1400); G.respawnT=1.6; showDeath(); } } // guest at cap — the verdict arrives on the wire
@@ -5328,7 +5330,7 @@
         // Clamp one-frame spikes (lock engaging, browser hiccup) so the view never snaps.
         var MAXD=160;
         mx=Math.max(-MAXD,Math.min(MAXD,mx)); my=Math.max(-MAXD,Math.min(MAXD,my));
-        var sens=(G.ads?0.0011:0.0019)*(G.sens||1);
+        var sens=(G.ads?0.0019*(curW().adsFov/90):0.0019)*(G.sens||1); // ADS sens tracks the zoom level — a scope turns fewer degrees per pixel than an AR
         player.yaw   -= mx*sens;
         player.pitch -= my*sens*(G.invY?-1:1);
         player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch));
@@ -5454,7 +5456,7 @@
             if(len>max){ dx*=max/len; dy*=max/len; }
             stick.dx=dx/max; stick.dy=dy/max; setKnob(dx,dy);
           } else if(t.identifier===lookTouch.id){
-            var tSens=0.0052*(G.sens||1); // the Settings sensitivity slider drives touch drag-aim too
+            var tSens=0.0052*(G.ads?curW().adsFov/90:1)*(G.sens||1); // the Settings sensitivity slider drives touch drag-aim too — scaled by zoom like mouse sens
             player.yaw   -= (t.clientX-lookTouch.lx)*tSens;
             player.pitch -= (t.clientY-lookTouch.ly)*tSens*(G.invY?-1:1);
             player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch));
@@ -5535,6 +5537,15 @@
         region:{id:'region',name:'Region Zero',desc:'Battle royale region — seven named locations over 240m of terrain: Depot, Village, Radar Hill, Lumber Mill, Airfield, Quarry, Checkpoint',env:'region',time:'afternoon',weather:'clear',size:[240,240],players:'8-16',modes:['royale','tdm','dom'],sky:0x9eccee,skyTop:0x3a86cc,skyBot:0xe8eeda,fog:0xcfe0d2,fogFar:215,sun:0xfff2d0,sunI:2.15,hemi:1.14,exp:1.1,label:'REGION ZERO',groundCol:0x8aa860,cloud:0.55,bounds:[-120,-120,120,120],spawn:[0,110],skyTex:'kloppenheim',amb:'wind',sight:64,zoneR:108}
       };
       function playerSpawnPos(){ var s=(MAPCFG[pickMap]&&MAPCFG[pickMap].spawn)||[0,24]; if(G.mp&&NET.team===1) return [s[0],-s[1]]; return s; }
+      function playerRespawnPos(){ // respawns pick the spawn with the most breathing room — same fixed point every death is a spawn-camp invitation
+        var pool=spawnPoints;
+        if(G.mp) pool=spawnPoints.filter(function(q){ return NET.team===0? q.z>0 : q.z<0; });
+        if(!pool||!pool.length) pool=spawnPoints;
+        var best=null, bestD=-1;
+        for(var i=0;i<pool.length;i++){ var nd=1e9;
+          for(var j=0;j<bots.length;j++){ var bb=bots[j]; if(bb.dead||bb.team===0) continue; var d=bb.pos.distanceTo(pool[i]); if(d<nd) nd=d; }
+          if(nd>bestD){ bestD=nd; best=pool[i]; } }
+        return best?[best.x,best.z]:playerSpawnPos(); }
       /* Map validation — spec §14: run after applyMap against live colliders/spawns/waypoints.
          Returns a list of problems; empty = map is playable. */
       function validateMap(key){
@@ -5596,7 +5607,7 @@
         G.spect=false; G.spectBot=null; spectTag(false); G.msnGrade=null; G.tgtHits=0; G.ops=(pickMode==='ops'?(pickOps||'holdline'):null); G.mp=!!(NET.wantMp&&NET.open);
         player.armor=0; player.plates=0; player.kits=0; G.medT=0; G.cash=0; G.lastHurtT=0; G.dropping=false; G.gulag=null; G.gulagUsed=false; G.selfRevive=false; G.buyOpen=false; clearRoyaleExtras();
         G.fireT=0; G.cycleT=0; G.mantleT=0; G.mantleToY=0; G.lean=0; G.airVx=0; G.airVz=0; G.inspT=0; G.meleeT=0; G.cookT=0; G.throwT=0; G.tacT=0; G.tacB=0; G.adsB=0; G.flourT=0.9; G.camRoll=0; G.drawn={m4:true}; VMO.px=VMO.py=VMO.pz=VMO.rx=VMO.ry=VMO.rz=0;
-        G.headshots=0; G.deaths=0; G.heat=0; G.careT=45+Math.random()*20; G.careIdx=0; G.weapRaise=1; G.landDip=0; G.sprintOut=0; G._wasSprint=false; G._atkLog={}; G.assists=0; G._cbOn=false; G.paused=false; G.countdown=4.6; G.prematch=((G.mode!=='royale'&&G.mode!=='ops'&&G.mode!=='practice')&&!TUT.active)?6.5:0; // short orbit — loading screen already covered the wait hidePm(); // class panel is opt-in during the flyover — L key or tap the deploy timer, it no longer force-opens over the match start G.mkT=0; G.mkCount=0; G.firstBloodDone=false; G.overtime=false; G.matchPoint=false; G.spawnProt=1.4; G.podium=null; G.killcamT=0; G.lastKC=null; G.cdShown=-1; G.crouch=false; G.eyeH=1.62; G.slideT=0; G.slideVx=0; G.slideVz=0; G.hpPoints=0; G.hpIdx=0; G.hpTimer=30; G.hpTick=0; G.lastAttackerName='Hostile';
+        G.headshots=0; G.deaths=0; G.heat=0; G.careT=45+Math.random()*20; G.careIdx=0; G.weapRaise=1; G.landDip=0; G.sprintOut=0; G._wasSprint=false; G._atkLog={}; G.assists=0; G._cbOn=false; G.paused=false; G.countdown=3.0; G.prematch=((G.mode!=='royale'&&G.mode!=='ops'&&G.mode!=='practice')&&!TUT.active)?3.5:0; // short orbit — loading screen already covered the wait hidePm(); // class panel is opt-in during the flyover — L key or tap the deploy timer, it no longer force-opens over the match start G.mkT=0; G.mkCount=0; G.firstBloodDone=false; G.overtime=false; G.matchPoint=false; G.spawnProt=1.4; G.podium=null; G.killcamT=0; G.lastKC=null; G.cdShown=-1; G.crouch=false; G.eyeH=1.62; G.slideT=0; G.slideVx=0; G.slideVz=0; G.hpPoints=0; G.hpIdx=0; G.hpTimer=30; G.hpTick=0; G.lastAttackerName='Hostile';
         G.deployT=0; G.deployTotal=G.prematch>0?6.5:4.6; G._whooshed=false;
         var _po=document.getElementById('pauseOverlay'); if(_po) _po.style.display='none'; var _do=document.getElementById('deathOverlay'); if(_do) _do.style.display='none'; var _so=document.getElementById('scoreOverlay'); if(_so) _so.style.display='none';
         document.body.classList.remove('lowhp','scoped');
@@ -5753,17 +5764,39 @@
           var kbt=kb?kb.team:((m.byS===0||m.byS===1)?(m.byS===NET.team?0:1):null); // killer's local side — survives the killer's rig already being gone
           // own death is counted in damagePlayer's local path — the relay never echoes 'dead' to the victim
           var vname=vb?vb.name:'fighter', kname=(m.by===NET.id)?'You':(kb?kb.name:(m.byN||'Hostile'));
-          NET.lastFeed=kname+' ▸ AR ▸ '+vname+(m.head?' · HEADSHOT':'');
-          killfeed(kname+' <b>▸ AR ▸</b> <em>'+vname+'</em>'+(m.head?' · HEADSHOT':''));
+          var _kw=(m.by===NET.id)?G.weapon:(kb&&((kb._pinfo&&kb._pinfo.weap)||kb.w)), _kwN=(_kw&&WEAPONS[_kw])?WEAPONS[_kw].name:'RIFLE'; // my own kill uses my current gun — my rig isn't in remotes
+          NET.lastFeed=kname+' ▸ '+_kwN+' ▸ '+vname+(m.head?' · HEADSHOT':'');
+          killfeed(kname+' <b>▸ '+_kwN+' ▸</b> <em>'+vname+'</em>'+(m.head?' · HEADSHOT':''));
           if(vb){ vb.dead=true; vb.fallT=0.55; vb.hp=0; vb._deadT=performance.now(); }
           var _dx=(m.p&&m.p.length===2)?+m.p[0]||0:(vb?(vb.npT?vb.npT.x:vb.pos.x):NaN), _dz=(m.p&&m.p.length===2)?+m.p[1]||0:(vb?(vb.npT?vb.npT.z:vb.pos.z):NaN);
           if(m.dk&&isFinite(_dx)&&isFinite(_dz)) dropMedkitAt(_dx,_dz); // ~1-in-3 corpses drop a kit — roll rides the wire so every client agrees
           if(m.ld&&m.ld.w&&WEAPONS[m.ld.w]&&isFinite(+m.ld.x)&&isFinite(+m.ld.z)) addLoot('weap',+m.ld.x,+m.ld.z,{w:m.ld.w,ammo:+m.ld.ammo|0,res:+m.ld.res|0}); // the bot's gun drop — spec computed once on the host
-          if(m.by===NET.id){ G.kills++; G.heat=(G.heat||0)+1; G.streak++; G.bestStreak=Math.max(G.bestStreak,G.streak); G.score+=m.head?150:100;
+          if(m.by===NET.id){ G.kills++; G.heat=(G.heat||0)+1; G.streak++; G.bestStreak=Math.max(G.bestStreak,G.streak);
             onStreak(); // MP frags earn the same streak ladder as solo
+            // full medal parity with solo killBot — remote frags used to score flat points with no fanfare
+            var _nw2=performance.now(), medal=null;
+            if(_nw2-(G.mkT||0)<4000) G.mkCount=(G.mkCount||0)+1; else G.mkCount=1;
+            G.mkT=_nw2;
+            if(G.mkCount>=4) medal='FURY KILL'; else if(G.mkCount===3) medal='TRIPLE KILL'; else if(G.mkCount===2) medal='DOUBLE KILL';
+            if(!G.firstBloodDone){ G.firstBloodDone=true; showStreak('FIRST BLOOD','YOU DREW FIRST BLOOD'); }
+            else if(medal) showStreak(medal,'CHAINED — KEEP THE PRESSURE ON');
+            if(G.lastAttackerBot===vb||vb===NET.remotes[G._netKiller]){ showStreak('REVENGE','ELIMINATED YOUR KILLER'); medal=medal||'REVENGE'; G.lastAttackerBot=null; }
+            var _kd2=vb?Math.hypot(vb.pos.x-player.pos.x,vb.pos.z-player.pos.z):0;
+            var pts=m.head?150:100; if(medal) pts+=50;
+            if(_kd2>35){ pts+=50; if(!medal){ medal='LONGSHOT'; showStreak('LONGSHOT','+'+50+' · '+Math.round(_kd2)+'M ELIMINATION'); } }
+            G.score+=pts;
+            if(G.streak===3) showStreak('UAV ONLINE','HOSTILES ON THE MINIMAP');
+            else if(G.streak===5) showStreak('AIRSTRIKE READY','PRESS X TO CALL IT IN');
+            else if(G.streak===8) showStreak('RAMPAGE','8 KILL STREAK');
+            try{ var _pl2=lvlOf(CAREER.xp + Math.round(G.score/20)+G.kills*12+G.headshots*5+40);
+              if(_pl2>(G.promotedLv||1)){ G.promotedLv=_pl2; showStreak('PROMOTED','RANK '+_pl2+' · '+rankName(_pl2)); sLevelUp(); refreshUnlocks(); } }catch(e){}
+            var kc2=document.getElementById('killConfirm');
+            if(kc2){ kc2.querySelector('.kcPts').textContent='+'+pts; kc2.querySelector('.kcTxt').textContent=(medal||(m.head?'HEADSHOT':G.streak>=3?G.streak+' KILL STREAK':'ELIMINATED')); kc2.classList.remove('pop'); void kc2.offsetWidth; kc2.classList.add('pop'); }
+            var st2=document.getElementById('streakTag');
+            if(st2&&G.streak>=3){ st2.style.display='block'; document.getElementById('streakNum').textContent=G.streak; }
             scoreNum.textContent=G.score; killNum.textContent=G.kills+' ELIMINATIONS';
             hitmark.classList.remove('pop','head'); void hitmark.offsetWidth; hitmark.classList.add('pop','kill'); sKill();
-            feedMsg((m.head?'<b>HEADSHOT</b> +150':'Elimination <b>+100</b>')+' &nbsp;·&nbsp; '+G.kills+' total');
+            feedMsg((m.head?'<b>HEADSHOT</b> +150':'Elimination +'+pts)+' &nbsp;·&nbsp; '+G.kills+' total');
             if(NET.mode==='duel'){ var _tb6=document.getElementById('teamBlueNum'); if(_tb6) _tb6.textContent=G.kills; if(G.kills>=20&&!G.mp) endGame(true); }
             else if(vb&&vb.team===1){ G.teamKills++; var tb=document.getElementById('teamBlueNum'); if(tb) tb.textContent=G.teamKills; if(G.teamKills>=40&&NET.mode!=='coop'){ if(!G.mp||NET.serverV<3||!NET.scoreSeen) endGame(true); else if(mpIsHost()) mpEndMatch(NET.team); } } } // co-op's win is the clock, not a kill cap — the horde counter is flavor
           else if(vb&&vb.team===0&&kbt===1){ G.enemyKills++; var tr3=document.getElementById('teamRedNum'); if(tr3) tr3.textContent=G.enemyKills; if(G.enemyKills>=40&&NET.mode!=='coop'){ if(!G.mp||NET.serverV<3||!NET.scoreSeen) endGame(false); else if(mpIsHost()) mpEndMatch(1-NET.team); } } // enemy fragged my teammate — a fall/env death (by=0) scores nobody
@@ -6797,7 +6830,7 @@
             for(var _wi=0;_wi<NET.roster.length;_wi++){ var _wp=NET.roster[_wi]; if(_wp.id===NET.id) continue; var _wr=NET.remotes[_wp.id]; if(_wr&&!_wr.dead&&_wr.hp>0){ _allGone=false; break; } }
             if(_allGone&&G.state==='playing'){ NET.send({t:'wave',lost:1}); endGame(false); } } }
         // respawn (TDM/Dom)
-        if(G.respawnT>0){ G.respawnT-=dt; gun.visible=false; if(G.respawnT<=0){ player.hp=maxHp(); updateHealthHUD(); var _rsp=playerSpawnPos(); player.pos.set(_rsp[0],0,_rsp[1]); player.yaw=(MAPCFG[pickMap]&&MAPCFG[pickMap].face)||0; player.y=0; player.vy=0; G.mvVx=G.mvVz=0; G.weapRaise=1; gun.visible=true; G.spawnProt=1.4; centerMessage('BACK IN — GO',900); if(!locked) tryLock(); } }
+        if(G.respawnT>0){ G.respawnT-=dt; gun.visible=false; if(G.respawnT<=0){ player.hp=maxHp(); updateHealthHUD(); var _rsp=playerRespawnPos(); player.pos.set(_rsp[0],0,_rsp[1]); player.yaw=(MAPCFG[pickMap]&&MAPCFG[pickMap].face)||0; player.y=0; player.vy=0; G.mvVx=G.mvVz=0; G.weapRaise=1; gun.visible=true; G.spawnProt=1.4; centerMessage('BACK IN — GO',900); if(!locked) tryLock(); } }
         if(G.spawnProt>0) G.spawnProt-=dt;
         if(G.medT>0){ if(G.respawnT>0||player.hp<=0) G.medT=0; // dying mid-channel loses the heal — kit already spent
           else { G.weapRaise=Math.max(G.weapRaise,0.55); G.medT-=dt;
