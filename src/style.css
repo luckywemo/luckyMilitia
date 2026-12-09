@@ -14,6 +14,7 @@
 
       /* ---------- HUD ---------- */
       #hud{position:fixed;inset:0;pointer-events:none;z-index:5;}
+      body:not(.inMatch) #hud{display:none;} /* compass/score/ammo can't bleed through translucent overlays (intro, rooms, boot) */
       .plate{background:rgba(8,22,36,.58);border:1px solid rgba(255,255,255,.20);border-radius:8px;backdrop-filter:blur(4px);box-shadow:0 4px 18px rgba(0,30,60,.18);}
       #topbar{position:absolute;top:10px;left:10px;right:10px;display:flex;
         justify-content:space-between;align-items:flex-start;gap:8px;}
@@ -250,7 +251,7 @@
       @media (max-width:560px){ .lessons{grid-template-columns:1fr;} }
       /* ---------- Touch controls ---------- */
       #touchUI{position:fixed;inset:0;z-index:6;pointer-events:none;display:none;}
-      body.touch #touchUI{display:block;}
+      body.touch.inMatch #touchUI{display:block;} /* match controls exist only inside a match — never over lobby/cards */
       #stickBase{position:absolute;left:22px;bottom:86px;width:118px;height:118px;border-radius:50%;
         border:2px solid var(--line);background:rgba(10,12,10,.35);pointer-events:none;}
       #stickKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;

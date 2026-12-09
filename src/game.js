@@ -7334,7 +7334,7 @@
         var ov=el('cineOverlay'); if(ov){ ov.style.display='block'; ov.classList.remove('endcard'); }
         var cap=el('cineCap'); if(cap){ cap.classList.remove('on'); cap.innerHTML=''; }
         setMusic('tense');
-        window.__cineDbg=function(){ return {t:+CINE.t.toFixed(2),on:CINE.on,endT:CINE.endT,cap:CINE.cap,state:G.state,pl:PL.done+'/'+PL.total,er:_enterReady,nBots:CINE.bots.length,err:(el('errBox')||{}).textContent}; };
+        window.__cineDbg=function(){ return {t:+CINE.t.toFixed(2),on:CINE.on,endT:CINE.endT,cap:CINE.cap,state:G.state,pl:PL.done+'/'+PL.total,nBots:CINE.bots.length,err:(el('errBox')||{}).textContent}; };
         setTimeout(function(){ // skip binds — delayed so the deploy click itself can't skip
           var sk=el('cineSkip'); if(sk) sk.addEventListener('click', cineSkip);
           document.addEventListener('keydown', cineKey); document.addEventListener('mousedown', cineKey);
@@ -7372,10 +7372,9 @@
         CINE.bots.length=0; G.respawnT=0; G.state='menu'; document.body.classList.remove('cine'); setMusic('menu');
         fxDecay(999); // no vignette FX crosses into the lobby
         var frac=PL.total? PL.done/PL.total : 1;
-        if(frac>=1||_enterReady){ _enterReady=false; enterDone(); } // assets finished under the story — straight to the lobby
+        if(frac>=1){ enterDone(); } // assets finished under the story — straight to the lobby
         else { var bo=el('bootOverlay'); if(bo){ bo.style.display='flex'; bo.classList.remove('gone'); } } // still loading — hand back to the progress bar
       }
-      var _enterReady=false;
       function enterDone(){
         setTimeout(function(){
           var bo=el('bootOverlay'); if(bo) bo.classList.add('gone');
@@ -7395,13 +7394,10 @@
           var p=Math.min(100,Math.round(frac*100));
           if(fill) fill.style.width=p+'%';
           if(stage) stage.textContent = frac<1 ? ('DOWNLOADING BATTLEFIELD · '+PL.done+' / '+PL.total+' FILES') : 'BATTLEFIELD READY';
-          if(frac>=1 || performance.now()-t0>90000){
-            if(done) return; done=true; clearInterval(iv);
-            if(G.state==='cine'){ _enterReady=true; return; } // hold the lobby reveal until the cold open closes
-            enterDone();
-          }
+          if(done) return;
+          if(frac>=1){ done=true; clearInterval(iv); cineStart(); } // every asset's on disk — the cold open plays fully rendered, enterDone fires when it closes
+          else if(performance.now()-t0>90000){ done=true; clearInterval(iv); enterDone(); } // stalled download — don't play a half-loaded scene
         },120);
-        cineStart();
       }
       /* Guest flow — one click: callsign lives inline on the entry card, Enter or the button deploys straight in */
       function guestEnter(){
