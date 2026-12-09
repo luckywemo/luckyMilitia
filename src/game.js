@@ -6242,6 +6242,17 @@
           draw(rows.slice(0,12).map(function(row,j){ return '<span>#'+(j+1)+' <b>'+String(row.name||row.id).replace(/[<>&]/g,'')+'</b> — '+row.xp+' XP · '+row.kills+' elims · '+row.wins+'W</span>'; }));
         }).catch(function(){}); // offline — keep the flavor rows
       })();
+      (function mpStatsPoll(){
+        function tick(){
+          apiCall('GET','/api/mpstats').then(function(r){
+            if(!r) return; NET.online=+r.online|0; NET.rooms=(r.rooms)||[];
+            var c=document.querySelector('.featCard[data-mp] i');
+            if(c && !NET.ws && !NET.inRoom) c.textContent = r.online>0 ? (r.online+' ONLINE · '+(NET.rooms.length)+' ROOM'+(NET.rooms.length===1?'':'S')) : 'FIND A ROOM';
+            var sub=el('mpRoomSub'); if(sub && NET.inRoom && r.online>0) sub.setAttribute('data-online', r.online+' ONLINE');
+          }).catch(function(){});
+        }
+        tick(); setInterval(tick, 10000);
+      })();
       var RANKNAMES=['RECRUIT','PRIVATE','PVT FIRST CLASS','CORPORAL','SERGEANT','STAFF SGT','SGT MAJOR','LIEUTENANT','CAPTAIN','MAJOR','COLONEL','BRIGADIER','GENERAL'];
       function rankName(l){ return RANKNAMES[Math.min(RANKNAMES.length-1,Math.floor((l-1)/4))]; }
       /* Competitive rank — SR (skill rating) won/lost by MP match verdict, split into

@@ -290,6 +290,13 @@ module.exports = function attachMP(server) {
     } catch (e) { /* a bad tick must not take the relay down */ }
   }, 66);
 
+  // presence snapshot for /api/mpstats — names stay private, counts + room shape only
+  wss.mpStats = function () {
+    let online = 0; const list = [];
+    rooms.forEach(r => { online += r.players.size; list.push({ mode: r.mode, map: r.map, players: r.players.size, live: r.phase === 'live', priv: r.key.slice(0, 5) === 'priv.' }); });
+    return { online, rooms: list };
+  };
+
   console.log('  MP: WebSocket rooms on /ws (P1 relay)');
   return wss;
 };

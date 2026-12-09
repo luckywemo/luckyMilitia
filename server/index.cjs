@@ -114,6 +114,12 @@ route('GET', '/api/leaderboard', async (req, res) => {
   send(res, 200, { rows, updated: Date.now() });
 });
 
+let mpWss = null; // set below when the ws relay mounts — the stats route reads it lazily
+// presence snapshot — who's actually online before you hit QUICKMATCH
+route('GET', '/api/mpstats', (req, res) => {
+  send(res, 200, (mpWss && mpWss.mpStats) ? mpWss.mpStats() : { online: 0, rooms: [] });
+});
+
 /* ----- X OAuth 2.0 (PKCE) — active when X_CLIENT_ID/SECRET are set ----- */
 route('GET', '/api/auth/x/start', (req, res) => {
   if (!(X_CLIENT_ID && X_CLIENT_SECRET))
@@ -174,7 +180,7 @@ const server = http.createServer(async (req, res) => {
   });
 });
 /* ---------- multiplayer rooms (server/mp.cjs — needs `ws` package) ---------- */
-try { require('./mp.cjs')(server); } catch (e) { console.log('  MP: disabled (' + e.message + ')'); }
+try { mpWss = require('./mp.cjs')(server); } catch (e) { console.log('  MP: disabled (' + e.message + ')'); }
 
 server.listen(PORT, () => {
   console.log('LuckyMilitia — http://localhost:' + PORT);
