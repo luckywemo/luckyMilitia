@@ -3320,7 +3320,8 @@
         if(G.mp&&!mpIsHost()) return; // guests never sim — every MP bot lives on the host's client and arrives as a rig
         if(team===undefined) team=ffaLike()? 100+(++botSeq) : 1;
         var sp=null, pool=spawnPoints;
-        if(teamMode()){ sp=pickSpawn(team, team===0?'plus':'minus'); }
+        if(teamMode()){ var _mh=(G.mp&&NET.team===1)?'minus':'plus'; // local team 0 = my side — a team-1 host must flip the z halves or his sims spawn on the wrong side
+          sp=pickSpawn(team, team===0?_mh:(_mh==='plus'?'minus':'plus')); }
         else if(G.mode==='royale'){
           // BR drop: fighters land spread out — keep a gap from other live bots so
           // they don't spawn in a huddle and annihilate each other in seconds
@@ -3947,7 +3948,7 @@
         else player.yaw+=(Math.random()*0.02-0.01);
         if(G.mode==='royale' && player.armor>0){ var _ab=Math.min(player.armor,dmg); player.armor-=_ab; dmg-=_ab; if(player.armor<=0) sArmorBreak(); }
         player.hp-=dmg;
-        G.lastAttacker=fromPos||null; G.streak=0; var _st2=document.getElementById('streakTag'); if(_st2) _st2.style.display='none';
+        G.lastAttacker=fromPos||null; // streaks die with you, not with the first graze — resetting on any hit made airstrikes unreachable
         if(fromPos){ var ang=Math.atan2(fromPos.x-player.pos.x, fromPos.z-player.pos.z); var rel=ang-player.yaw+Math.PI; var dd=document.getElementById('dmgDir'); if(dd){ dd.style.transform='rotate('+(-rel*180/Math.PI+180)+'deg)'; dd.style.opacity='1'; setTimeout(function(){dd.style.opacity='0';},650); dd.style.transition='none'; setTimeout(function(){dd.style.transition='opacity .4s';},30);} }
         dmgVin.style.opacity='0.9';
         setTimeout(function(){ dmgVin.style.opacity='0'; },130);
@@ -3955,7 +3956,7 @@
         requestAnimationFrame(function(){ dmgVin.style.transition='opacity .5s'; });
         sHurt();
         if(!reduced) G.shake=Math.min(G.shake+0.01,0.02);
-        if(player.hp<=0){ player.hp=0; var _coopDown=(G.mode==='waves'&&NET.mode==='coop'&&G.mp&&!G._bleedOut); G.deaths=(G.deaths||0)+(_coopDown?0:1); G.heat=(G.heat||0)-1; G.lastKC={x:player.pos.x,z:player.pos.z,t:performance.now()}; G.deathSpot={x:player.pos.x,z:player.pos.z};
+        if(player.hp<=0){ player.hp=0; var _coopDown=(G.mode==='waves'&&NET.mode==='coop'&&G.mp&&!G._bleedOut); G.deaths=(G.deaths||0)+(_coopDown?0:1); G.heat=(G.heat||0)-1; G.streak=0; var _st2=document.getElementById('streakTag'); if(_st2) _st2.style.display='none'; G.lastKC={x:player.pos.x,z:player.pos.z,t:performance.now()}; G.deathSpot={x:player.pos.x,z:player.pos.z};
           var _envD=G.mp, _dkDrop=Math.random()<0.34, _amDrop=Math.random()<0.4; // MP: a fall/zone/env death credits nobody — remotes see by=0 and score it the same way; am = ammo tin roll, shared so all clients spawn the same drop
           if(G.mp&&NET.open){ if(_coopDown) NET.send({t:'down',p:[+player.pos.x.toFixed(2),+player.pos.z.toFixed(2)]}); // downed, not dead — the squad gets the revive window
             else { var _recent=performance.now()-(G._netHurtT||-9e9)<3000;
@@ -6918,6 +6919,7 @@
             var _allGone=true;
             for(var _wi=0;_wi<NET.roster.length;_wi++){ var _wp=NET.roster[_wi]; if(_wp.id===NET.id) continue; var _wr=NET.remotes[_wp.id]; if(_wr&&!_wr.dead&&!_wr.down&&_wr.hp>0){ _allGone=false; break; } }
             if(_allGone&&G.state==='playing'){ NET.send({t:'wave',lost:1}); endGame(false); } } }
+        function _losBl(r){ _v1.set(player.pos.x,G.eyeH+player.y,player.pos.z); _v2.set(r.pos.x,0.9,r.pos.z); return lineBlocked(_v1,_v2); }
         // DBNO bleed clock — time and incoming hits drain it; at zero the downed
         // becomes a real death through the normal damage path (sends 'dead')
         if(G.downed){ G.bleedT-=dt; bleedFill(Math.max(0,G.bleedT)/20);
@@ -6926,7 +6928,8 @@
         G.revTgt=null;
         if(NET.mode==='coop'&&G.mp&&G.state==='playing'&&!G.downed&&G.respawnT<=0){
           var _rv=null,_rd=3.2;
-          for(var _rk in NET.remotes){ var _rr=NET.remotes[_rk]; if(_rr.down&&!_rr.dead){ var _dd2=Math.hypot(player.pos.x-_rr.pos.x,player.pos.z-_rr.pos.z); if(_dd2<_rd){ _rd=_dd2; _rv=_rr; _rv._key=_rk; } } }
+          for(var _rk in NET.remotes){ var _rr=NET.remotes[_rk]; if(_rr.down&&!_rr.dead){ var _dd2=Math.hypot(player.pos.x-_rr.pos.x,player.pos.z-_rr.pos.z);
+            if(_dd2<_rd && (_dd2<1.2 || !_losBl(_rr))){ _rd=_dd2; _rv=_rr; _rv._key=_rk; } } } // past arm's reach, revive needs line of sight — no picking mates up through walls
           if(_rv){ G.revTgt=_rv; var _ipr=document.getElementById('interactPrompt');
             if(keys['KeyF']||G._revHold){ G.revT=(G.revT||0)+dt;
               if(_ipr){ _ipr.textContent='REVIVING '+(_rv.name||'SQUADMATE')+' · '+Math.min(100,(G.revT/2.2*100)|0)+'%'; _ipr.style.display='block'; }

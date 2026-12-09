@@ -113,6 +113,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
 
   // P3 — clear the rest of wave 1 → wave 2 rolls on host, mirrors to guest
+  await HOST.evaluate('__testTime(150)'); await GUEST.evaluate('__testTime(150)'); // headless evals crawl — the 3:00 clock can expire mid-probe before the P4 reset
   let hostWave2 = false, guestWave2 = false;
   {
     for (let pass = 0; pass < 6; pass++) { // spawnQ drains 1 sim/frame — a queued sim can land after the first sweep; re-sweep until none alive
@@ -149,7 +150,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await sleep(1200);
   console.log('host sees:', await HOST.evaluate('JSON.stringify(__wipeProbe().rdead)'));
   // host walks to the guest and holds F — revive takes 2.2s
-  await HOST.evaluate('(function(){var w=__wipeProbe(); if(w.dpos) __testTp(w.dpos[0]+0.6, w.dpos[1]); })()');
+  await HOST.evaluate('(function(){var w=__wipeProbe(); if(w.dpos) __testTp(w.dpos[0]+0.3, w.dpos[1]); })()'); // stand on the downed rig — inside arm's reach
   await HOST.evaluate('__testKey("KeyF",true)');
   const tr = Date.now(); let revOk = false;
   while (Date.now() - tr < 12000) {
