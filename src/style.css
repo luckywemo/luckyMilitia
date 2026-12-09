@@ -767,6 +767,24 @@
 
       /* --- Boot camp intro briefing --- */
       #introOverlay{position:fixed;inset:0;z-index:41;display:none;align-items:center;justify-content:center;padding:14px;background:rgba(2,6,10,.8);pointer-events:auto;}
+      /* opening cinematic — letterboxed engine flythrough; transparent middle shows the 3D canvas */
+      #cineOverlay{position:fixed;inset:0;z-index:60;pointer-events:auto;}
+      .cineBar{position:absolute;left:0;right:0;height:11vh;background:#000;transition:height .8s ease;}
+      .cineTop{top:0;} .cineBot{bottom:0;}
+      #cineOverlay.endcard .cineBar{height:50vh;}
+      #cineCap{position:absolute;left:0;right:0;bottom:13.5vh;text-align:center;font:800 clamp(15px,2.4vw,22px)/1.45 Arial;letter-spacing:.14em;color:#eef4fa;text-shadow:0 2px 14px rgba(0,0,0,.9);opacity:0;transition:opacity .5s;padding:0 20px;}
+      #cineCap.on{opacity:1;}
+      #cineCap i{display:block;font-style:normal;font-weight:800;font-size:.62em;letter-spacing:.3em;color:#ff8f12;margin-bottom:6px;}
+      #cineTitle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font:900 clamp(44px,8vw,110px)/1 Arial;letter-spacing:.02em;color:#fff;text-shadow:0 6px 0 rgba(0,0,0,.5),0 12px 50px rgba(0,0,0,.7);opacity:0;transition:opacity .6s;pointer-events:none;}
+      #cineTitle span{color:#ff8f12;}
+      #cineTitle small{font:800 clamp(11px,1.4vw,15px)/1 Arial;letter-spacing:.34em;color:#9fb0bd;margin-top:14px;text-shadow:none;}
+      #cineOverlay.endcard #cineTitle{opacity:1;}
+      #cineSkip{position:absolute;right:18px;bottom:13.5vh;padding:8px 14px;border-radius:6px;border:1px solid rgba(255,255,255,.28);background:rgba(10,14,18,.55);color:#c9d6e2;font:800 11px Arial;letter-spacing:.16em;cursor:pointer;transition:border-color .15s,color .15s;}
+      #cineSkip:hover{border-color:#ff8f12;color:#fff;}
+      #cineOverlay.endcard #cineSkip,#cineOverlay.endcard #cineCap{opacity:0;pointer-events:none;transition:opacity .4s;}
+      /* cinematic mode — every DOM layer hides except the 3D canvas and the cine overlay */
+      body.cine *{visibility:hidden;}
+      body.cine #scene,body.cine #scene *,body.cine #cineOverlay,body.cine #cineOverlay *{visibility:visible;}
       .introCard{width:min(880px,100%);display:grid;grid-template-columns:290px minmax(0,1fr);background:linear-gradient(165deg,rgba(10,26,42,.98),rgba(13,32,50,.96));border:1px solid rgba(255,255,255,.22);border-top:4px solid var(--accent);border-radius:12px;overflow:hidden;animation:cardIn .4s ease-out;max-height:94vh;}
       .introArt{min-height:100%;}
       .introArt img{width:100%;height:100%;object-fit:cover;display:block;}

@@ -6907,6 +6907,7 @@
         // idle camera drift on menu
         if(G.state!=='playing'){
           var t=now*0.07;
+          if(G.state==='cine'){ cineTick(dt); return; }
           if(G.state==='over' && G.killcamT>0 && G.lastKC && performance.now()<G.killcamEnd){ var ka=(2.8-(G.killcamEnd-performance.now())/1000)*0.3+0.4; camera.position.set(G.lastKC.x+Math.sin(ka)*4.4, 2.2, G.lastKC.z+Math.cos(ka)*4.4); camera.lookAt(G.lastKC.x,0.8,G.lastKC.z); gun.visible=false; for(var kci=bots.length-1;kci>=0;kci--) updateBot(bots[kci],dt*0.3); return; }
           if(G.state==='over' && G.podium){ camera.position.set(G.podium.x+Math.sin(t*3)*0.4, 1.5, G.podium.z+5.4); camera.lookAt(G.podium.x,1.05,G.podium.z); gun.visible=false; for(var pdi=0;pdi<bots.length;pdi++) updateBot(bots[pdi],dt); return; }
           camera.position.set(Math.sin(t)*15, 5.0, Math.cos(t)*15);
@@ -7294,6 +7295,89 @@
         if(n) n.style.display=which==='name'?'block':'none';
         if(b) b.style.display=which==='boot'?'block':'none';
       }
+      /* ================= Opening cinematic — engine-rendered cold open =================
+         Plays while plStart() streams the battlefield in the background: the first-run
+         download hides behind the story entirely. Camera rides a waypoint track over the
+         real yard; six vignette bots fight it out through the normal AI (G.mode='tdm' →
+         botsFight). Skippable — any key, click, or the SKIP button. */
+      var CINE={on:false,t:0,bots:[],cap:-1,endT:22};
+      var CINE_CAM=[ // {t0, from, to, look} — position lerps from→to, lookAt eases to `look`
+        {t0:0,   from:[0,17,37],   to:[0,13,27],    look:[0,1,0]},
+        {t0:5.5, from:[-17,1.7,15],to:[-9,1.5,5],   look:[0,1.2,-8]},
+        {t0:11.5,from:[8,1.8,19],  to:[3,1.7,11],   look:[-2,1.2,-4]},
+        {t0:18,  from:[3,4,11],    to:[0,23,35],    look:[0,0,0]},
+      ];
+      var CINE_CAP=[ // {t, kicker, line}
+        {t:0.8,  k:'SEASON 1 · FIRST DROP', line:'REGION ZERO · TRAINING YARD — 0547 HOURS'},
+        {t:6.0,  k:'THE SITUATION', line:'THE MILITIA TOOK THIS GROUND LAST NIGHT.\nEIGHT WENT IN. NONE CAME OUT.'},
+        {t:12.0, k:'INSERTION', line:'TODAY, IT TAKES SOMEONE LUCKY.'},
+      ];
+      function cineStart(){
+        if(CINE.on) return; CINE.on=true; CINE.t=0; CINE.cap=-1;
+        var bo=el('bootOverlay'); if(bo) bo.style.display='none'; // the canvas IS the screen now
+        applyMap('yard');
+        G.mode='tdm'; // botsFight() → the vignette squads hunt each other through the normal AI
+        G.respawnT=1e9; // pickTarget never considers the player — all fire stays bot-vs-bot
+        CINE.bots.length=0;
+        var marks=[[-6,0,20],[0,0,22],[6,0,19],[-4,0,-8],[3,0,-11],[9,0,-6]];
+        for(var i=0;i<6;i++){
+          spawnBot(1, i<3?0:1); var b=bots[bots.length-1]; if(!b) continue;
+          b.pos.set(marks[i][0],0,marks[i][2]); b.mesh.position.copy(b.pos);
+          b.hp=b.maxHp=600; b._cine=true; CINE.bots.push(b); // tanky — corpses are dressing, but the firefight must survive to beat 3
+        }
+        player.pos.set(0,0,21); player.y=0; player.hp=maxHp(); // parked inside the blue line — stray enemy fire reads as aimed at the squad
+        gun.visible=false; G.state='cine'; document.body.classList.add('cine'); // HUD chrome off — the canvas + letterbox are the whole screen
+        var ov=el('cineOverlay'); if(ov){ ov.style.display='block'; ov.classList.remove('endcard'); }
+        var cap=el('cineCap'); if(cap){ cap.classList.remove('on'); cap.innerHTML=''; }
+        setMusic('tense');
+        window.__cineDbg=function(){ return {t:+CINE.t.toFixed(2),on:CINE.on,endT:CINE.endT,cap:CINE.cap,state:G.state,pl:PL.done+'/'+PL.total,er:_enterReady,nBots:CINE.bots.length,err:(el('errBox')||{}).textContent}; };
+        setTimeout(function(){ // skip binds — delayed so the deploy click itself can't skip
+          var sk=el('cineSkip'); if(sk) sk.addEventListener('click', cineSkip);
+          document.addEventListener('keydown', cineKey); document.addEventListener('mousedown', cineKey);
+        },500);
+      }
+      function cineKey(e){ if(e.type==='mousedown'&&e.target&&e.target.id==='cineSkip') return; cineSkip(); }
+      function cineSkip(){ if(!CINE.on) return; CINE.endT=Math.min(CINE.endT,CINE.t+0.9); var ov=el('cineOverlay'); if(ov) ov.classList.add('endcard'); } // fast-fade to the title card, then out
+      function cineTick(dt){
+        CINE.t+=dt;
+        var seg=CINE_CAM[0];
+        for(var i=0;i<CINE_CAM.length;i++){ if(CINE.t>=CINE_CAM[i].t0) seg=CINE_CAM[i]; }
+        var t0=seg.t0, t1=CINE.endT;
+        for(var j=0;j<CINE_CAM.length;j++){ if(CINE_CAM[j]===seg&&j+1<CINE_CAM.length) t1=CINE_CAM[j+1].t0; }
+        var f=Math.max(0,Math.min(1,(CINE.t-t0)/Math.max(0.1,t1-t0))); f=f*f*(3-2*f); // smoothstep ease
+        camera.position.set(seg.from[0]+(seg.to[0]-seg.from[0])*f, seg.from[1]+(seg.to[1]-seg.from[1])*f, seg.from[2]+(seg.to[2]-seg.from[2])*f);
+        camera.lookAt(seg.look[0],seg.look[1],seg.look[2]);
+        gun.visible=false;
+        for(var k=0;k<CINE.bots.length;k++){ if(!CINE.bots[k].dead||CINE.bots[k].fallT>0) updateBot(CINE.bots[k],dt); }
+        var cap=el('cineCap');
+        for(var c=0;c<CINE_CAP.length;c++){ if(CINE.t>=CINE_CAP[c].t) CINE.cap=c; }
+        if(cap){ var cur=CINE_CAP[CINE.cap], want=cur?('<i>'+cur.k+'</i>'+cur.line.replace(/\n/g,'<br>')):'';
+          if(cap._want!==want){ cap._want=want; cap.innerHTML=want; }
+          var lastCap=CINE_CAP[CINE_CAP.length-1];
+          cap.classList.toggle('on', !!cur && CINE.t < lastCap.t+6); }
+        if(CINE.t>=19.5){ var ov=el('cineOverlay'); if(ov) ov.classList.add('endcard'); }
+        if(CINE.t>=CINE.endT) cineEnd();
+      }
+      function cineEnd(){
+        if(!CINE.on) return; CINE.on=false;
+        document.removeEventListener('keydown', cineKey); document.removeEventListener('mousedown', cineKey);
+        var sk=el('cineSkip'); if(sk) sk.removeEventListener('click', cineSkip);
+        var ov=el('cineOverlay'); if(ov) ov.style.display='none';
+        for(var i=0;i<CINE.bots.length;i++){ var b=CINE.bots[i]; var ix=bots.indexOf(b); if(ix>-1) bots.splice(ix,1); removeBotMesh(b); }
+        CINE.bots.length=0; G.respawnT=0; G.state='menu'; document.body.classList.remove('cine'); setMusic('menu');
+        var frac=PL.total? PL.done/PL.total : 1;
+        if(frac>=1||_enterReady){ _enterReady=false; enterDone(); } // assets finished under the story — straight to the lobby
+        else { var bo=el('bootOverlay'); if(bo){ bo.style.display='flex'; bo.classList.remove('gone'); } } // still loading — hand back to the progress bar
+      }
+      var _enterReady=false;
+      function enterDone(){
+        setTimeout(function(){
+          var bo=el('bootOverlay'); if(bo) bo.classList.add('gone');
+          setTimeout(function(){ if(bo) bo.style.display='none'; },420);
+          if(!ACCT.introSeen){ var io=el('introOverlay'); if(io) io.style.display='flex'; }
+          else showLobby();
+        },300);
+      }
       function enterGame(){
         authView('boot');
         try{ plStart(); }catch(e){}
@@ -7307,14 +7391,11 @@
           if(stage) stage.textContent = frac<1 ? ('DOWNLOADING BATTLEFIELD · '+PL.done+' / '+PL.total+' FILES') : 'BATTLEFIELD READY';
           if(frac>=1 || performance.now()-t0>90000){
             if(done) return; done=true; clearInterval(iv);
-            setTimeout(function(){
-              var bo=el('bootOverlay'); if(bo) bo.classList.add('gone');
-              setTimeout(function(){ if(bo) bo.style.display='none'; },420);
-              if(!ACCT.introSeen){ var io=el('introOverlay'); if(io) io.style.display='flex'; }
-              else showLobby();
-            },300);
+            if(G.state==='cine'){ _enterReady=true; return; } // hold the lobby reveal until the cold open closes
+            enterDone();
           }
         },120);
+        cineStart();
       }
       /* Guest flow — one click: callsign lives inline on the entry card, Enter or the button deploys straight in */
       function guestEnter(){
