@@ -117,10 +117,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   let hostWave2 = false, guestWave2 = false;
   {
     for (let pass = 0; pass < 6; pass++) { // spawnQ drains 1 sim/frame — a queued sim can land after the first sweep; re-sweep until none alive
+      await HOST.evaluate('__testTime(150)'); // each eval costs ~15s wall-clock — top up the match clock every pass or it expires mid-clear
       const sims1 = ((await HOST.evaluate('__net()')).remotes || []).filter(r => typeof r.id === 'string' && !r.dead);
       if (!sims1.length && pass > 0) break;
       for (const s of sims1) {
         for (let i = 0; i < 10; i++) {
+          await HOST.evaluate('__testTime(150)'); // one shot-cycle ≈ two evals — keep the clock alive inside the inner loop too
           await HOST.evaluate('__mpShootAt(' + JSON.stringify(s.id) + ')');
           const cur = ((await HOST.evaluate('__net()')).remotes.find(r => r.id === s.id) || {});
           if (cur.dead) break;
@@ -132,6 +134,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     console.log('after clear — host remotes', JSON.stringify((await HOST.evaluate('__net()')).remotes.map(r => r.id + ':' + (r.dead ? 'D' : 'A') + ':' + r.hp)), '| alive', await HOST.evaluate('__shotInfo().alive'));
     const t2 = Date.now();
     while (Date.now() - t2 < 15000 && !(hostWave2 && guestWave2)) {
+      await HOST.evaluate('__testTime(150)'); // wave-wait polls for up to 15s — clock must outlive it
       const hw = await HOST.evaluate('__shotInfo()'), gw = await GUEST.evaluate('__shotInfo()');
       if (hw.wave >= 2) hostWave2 = true;
       if (gw.wave >= 2) guestWave2 = true;
@@ -154,6 +157,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await HOST.evaluate('__testKey("KeyF",true)');
   const tr = Date.now(); let revOk = false;
   while (Date.now() - tr < 12000) {
+    await HOST.evaluate('__testTime(150)'); // revive polls ~15s — keep the clock alive through it
     const gd = await GUEST.evaluate('JSON.stringify(__wipeProbe())').catch(() => null);
     if (gd && /"downed":false/.test(gd) && /"hp":55/.test(gd)) { revOk = true; break; }
     await sleep(800);
