@@ -6221,19 +6221,26 @@
         if(MQF.el) mqNext(); else if(MUSQ.iv){ MUSQ.round=99; mqAdvance(); } });
       (function tickerBuild(){
         var box=document.getElementById('tickerIn'); if(!box) return;
-        var evs=[];
-        // real session data rides the front of the ticker — you in the feed, not just bots
-        try{ var rl=lvlOf(CAREER.xp);
-          if(CAREER.matches>0) evs.push('<span><b>'+(ACCT.name||'YOU')+'</b> — '+CAREER.matches+' match'+(CAREER.matches>1?'es':'')+' · '+CAREER.wins+'W · level '+rl+' '+rankName(rl)+'</span>');
-          var lm0=(typeof restoreLastMatch==='function')?restoreLastMatch():null;
-          if(lm0) evs.push('<span>last deployment: <b>'+(lm0.won?'VICTORY':'DEFEAT')+'</b> on '+(lm0.map||'?')+' — '+(lm0.kills||0)+' elims</span>');
-          evs.push('<span><i>'+['Tip: slide cancels sprint recovery','Tip: stun bangs [B] freeze a push','Tip: UAV at 3 streak pings the minimap','Tip: T toggles third person','Tip: headshots pay +5 XP each'][((Math.random()*5)|0)]+'</i></span>');
-        }catch(e){}
-        for(var i=0;i<14;i++){ var nm=BOT_NAMES[(Math.random()*BOT_NAMES.length)|0];
-          var lv=2+((Math.random()*80)|0), pr=lv>50?1:0;
-          evs.push('<span><b>'+nm+'</b> just reached level '+lv+(pr?' <i>(Prestige '+pr+')</i>':'')+'</span>'); }
-        var half=evs.join('<em>·</em>');
-        box.innerHTML=half+'<em>·</em>'+half+'<em>·</em>'; // duplicated → seamless -50% loop
+        function draw(tail){
+          var evs=[];
+          // real session data rides the front of the ticker — you in the feed, not just bots
+          try{ var rl=lvlOf(CAREER.xp);
+            if(CAREER.matches>0) evs.push('<span><b>'+(ACCT.name||'YOU')+'</b> — '+CAREER.matches+' match'+(CAREER.matches>1?'es':'')+' · '+CAREER.wins+'W · level '+rl+' '+rankName(rl)+'</span>');
+            var lm0=(typeof restoreLastMatch==='function')?restoreLastMatch():null;
+            if(lm0) evs.push('<span>last deployment: <b>'+(lm0.won?'VICTORY':'DEFEAT')+'</b> on '+(lm0.map||'?')+' — '+(lm0.kills||0)+' elims</span>');
+            evs.push('<span><i>'+['Tip: slide cancels sprint recovery','Tip: stun bangs [B] freeze a push','Tip: UAV at 3 streak pings the minimap','Tip: T toggles third person','Tip: headshots pay +5 XP each'][((Math.random()*5)|0)]+'</i></span>');
+          }catch(e){}
+          evs=evs.concat(tail||[]);
+          var half=evs.join('<em>·</em>');
+          box.innerHTML=half+'<em>·</em>'+half+'<em>·</em>'; // duplicated → seamless -50% loop
+        }
+        var fake=[]; for(var i=0;i<14;i++){ var nm=BOT_NAMES[(Math.random()*BOT_NAMES.length)|0];
+          fake.push('<span><b>'+nm+'</b> just reached level '+(2+((Math.random()*80)|0))+'</span>'); }
+        draw(fake); // paint now — real rows swap in when the API answers
+        apiCall('GET','/api/leaderboard').then(function(r){
+          var rows=(r&&r.rows)||[]; if(!rows.length) return;
+          draw(rows.slice(0,12).map(function(row,j){ return '<span>#'+(j+1)+' <b>'+String(row.name||row.id).replace(/[<>&]/g,'')+'</b> — '+row.xp+' XP · '+row.kills+' elims · '+row.wins+'W</span>'; }));
+        }).catch(function(){}); // offline — keep the flavor rows
       })();
       var RANKNAMES=['RECRUIT','PRIVATE','PVT FIRST CLASS','CORPORAL','SERGEANT','STAFF SGT','SGT MAJOR','LIEUTENANT','CAPTAIN','MAJOR','COLONEL','BRIGADIER','GENERAL'];
       function rankName(l){ return RANKNAMES[Math.min(RANKNAMES.length-1,Math.floor((l-1)/4))]; }
@@ -6735,7 +6742,14 @@
       function setBoard(open){ boardOpen=open; var o=document.getElementById('scoreOverlay'); if(o) o.style.display=open?'flex':'none'; if(open) renderBoard(); }
       document.addEventListener('keydown', function(e){ if(e.code==='Tab'){ e.preventDefault(); if(G.state==='playing') setBoard(true); } });
       document.addEventListener('keyup', function(e){ if(e.code==='Tab') setBoard(false); });
-      var _ob=document.getElementById('onlineBadges'); if(_ob) _ob.addEventListener('click', function(e){ var b=e.target.closest('.soonBtn'); if(b) lmToast(b.getAttribute('data-f')+' requires online services — coming with real multiplayer, not faked here.'); });
+      var _ob=document.getElementById('onlineBadges'); if(_ob) _ob.addEventListener('click', function(e){
+        var lb=e.target.closest('.liveBtn'); if(lb){ var act=lb.getAttribute('data-act');
+          if(act==='mp') netJoin();
+          else if(act==='coop'){ NET.prefMode='coop'; try{ localStorage.setItem('lm_mpMode','coop'); }catch(e2){} netJoin(); }
+          else if(act==='ranks'){ var tb=document.querySelector('#menuTabs [data-tab="leader"]'); if(tb) tb.click(); }
+          else if(act==='priv'){ if(typeof netJoinPriv==='function') netJoinPriv(); else lmToast('Room codes are rolling out — use QUICKMATCH for now.'); }
+          return; }
+        var b=e.target.closest('.soonBtn'); if(b) lmToast(b.getAttribute('data-f')+' requires online services — coming with real multiplayer, not faked here.'); });
       var bb=document.getElementById('boardBtn'); if(bb) bb.addEventListener('click', function(){ setBoard(!boardOpen); });
       var scb=document.getElementById('scClose'); if(scb) scb.addEventListener('click', function(){ setBoard(false); });
       var fovR=document.getElementById('fovRange');
