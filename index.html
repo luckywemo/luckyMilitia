@@ -541,20 +541,33 @@
     <!-- ===== v12: Boot camp intro briefing ===== -->
     <div id="introOverlay">
       <div class="introCard">
-        <div class="introArt"><img src="/assets/soldier-poster.webp" alt="LuckyMilitia operator poster — soldier in tactical gear holding a rifle"></div>
+        <i class="introScan" aria-hidden="true"></i>
+        <i class="introCorner c1" aria-hidden="true"></i><i class="introCorner c2" aria-hidden="true"></i><i class="introCorner c3" aria-hidden="true"></i><i class="introCorner c4" aria-hidden="true"></i>
+        <div class="introArt">
+          <img src="/assets/soldier-poster.webp" alt="LuckyMilitia operator poster — soldier in tactical gear holding a rifle">
+          <div class="introArtTag">OPERATION<br><b>FIRST DROP</b></div>
+          <div class="introArtStamp">CLASSIFIED · TRAINING</div>
+        </div>
         <div class="introBody">
-          <div class="introEyebrow">FIRST DEPLOYMENT · BOOT CAMP</div>
+          <div class="introEyebrow"><i></i>FIRST DEPLOYMENT · BOOT CAMP<span></span></div>
           <h2>WELCOME TO THE <span>MILITIA</span></h2>
-          <p class="introQuote">“Two minutes on my range, recruit, and you'll move, aim and reload like you mean it. Then the real fight.”<br><b>— SGT. VANCE, RANGE INSTRUCTOR</b></p>
-          <div class="introSteps">
-            <div><b>1 · MOVE</b>WASD / left stick — Shift sprints, Space jumps, C crouches and slides into cover.</div>
-            <div><b>2 · AIM &amp; FIRE</b>Mouse aims, right-click / ADS zooms in tight, click / FIRE shoots. Headshots hit hardest.</div>
-            <div><b>3 · RELOAD &amp; STREAKS</b>R reloads · G throws a frag · a 3 streak calls the UAV · a 5 streak calls the airstrike [X].</div>
-            <div><b>4 · PLAY THE OBJECTIVE</b>Every mode wins differently — capture the points, hold the hill, or be the last one standing.</div>
+          <div class="introRadio">
+            <div class="introRadioLbl">◤ INCOMING — RANGE INSTRUCTOR</div>
+            <p class="introQuote">“Two minutes on my range, recruit, and you'll move, aim and reload like you mean it. Then the real fight.”</p>
+            <div class="introRadioSig">— SGT. VANCE</div>
           </div>
-          <div class="introReward">COMPLETE BOOT CAMP → <b>+100 XP</b> · M4 CONFIRMED · FIRST MATCH UNLOCKED</div>
-          <button type="button" class="bigBtn" id="tutStartBtn">▶ &nbsp;START BOOT CAMP</button>
-          <button type="button" class="ghostBtn" id="tutSkipBtn">SKIP — STRAIGHT TO THE LOBBY</button>
+          <div class="introSteps">
+            <div class="introStep"><em>01</em><div><b>MOVE OUT</b><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>SHIFT</kbd> sprint · <kbd>SPACE</kbd> jump · <kbd>C</kbd> slide</span></div></div>
+            <div class="introStep"><em>02</em><div><b>ENGAGE</b><span><kbd>MOUSE</kbd> aim · <kbd>R-CLICK</kbd> ADS · <kbd>CLICK</kbd> fire — headshots end fights</span></div></div>
+            <div class="introStep"><em>03</em><div><b>STAY LOADED</b><span><kbd>R</kbd> reload · <kbd>G</kbd> frag · 3 streak → UAV · 5 streak → airstrike</span></div></div>
+            <div class="introStep"><em>04</em><div><b>WIN THE MODE</b><span>Capture the points, hold the hill, or be the last one standing.</span></div></div>
+          </div>
+          <div class="introLoot">
+            <div class="introLootLbl">REWARDS ON COMPLETION</div>
+            <div class="introLootRow"><span>+100 XP</span><span>M4 CONFIRMED</span><span>FIRST MATCH UNLOCKED</span></div>
+          </div>
+          <button type="button" class="bigBtn" id="tutStartBtn">START BOOT CAMP<span>▸</span></button>
+          <button type="button" class="ghostBtn" id="tutSkipBtn">Skip — straight to the lobby</button>
           <p class="introNote">You can replay Boot Camp any time from the GUIDE tab in the lobby.</p>
         </div>
       </div>
