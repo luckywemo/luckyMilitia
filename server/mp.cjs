@@ -17,9 +17,11 @@ module.exports = function attachMP(server) {
     const cap = MODE_CAP[mode] || MAXP;
     const band = sr >= 1500 ? 2 : sr >= 600 ? 1 : 0; // RECRUIT / VETERAN+ELITE / MASTER+ — soft SR buckets
     // prefer an open room in your band; a fuller out-of-band room still beats an
-    // empty in-band one — the pool stays together when it's thin
+    // empty in-band one — the pool stays together when it's thin.
+    // 'priv.*' rooms are code-locked — quickmatch must never land strangers there
     let best = null, bestScore = -1e9;
     rooms.forEach(r => {
+      if (r.key.slice(0, 5) === 'priv.') return;
       if (r.mode !== mode || r.map !== map || r.players.size >= cap) return;
       const score = r.players.size * 2 - Math.abs((r.band == null ? band : r.band) - band) * 5;
       if (score > bestScore) { bestScore = score; best = r; }
@@ -40,7 +42,7 @@ module.exports = function attachMP(server) {
     const s = JSON.stringify(o);
     room.players.forEach(p => { try { if (p.ws !== except && p.ws.readyState === 1) p.ws.send(s); } catch (e) {} }); // socket can close between the readyState check and the send — never let it kill the process
   }
-  function pub(p) { return { id: p.id, name: p.name, char: p.char, weap: p.weap, team: p.team, lv: p.lv || 1, sr: p.sr || 0, last: p.last, ready: !!p.ready }; }
+  function pub(p) { return { id: p.id, name: p.name, char: p.char, weap: p.weap, team: p.team, lv: p.lv || 1, sr: p.sr || 0, last: p.last, ready: !!p.ready, ms: p.ms || 0 }; }
 
   const MAP_ROT = ['yard', 'frost', 'rust']; // room rotates through these each round — pinned 'yard' gets old fast
 
@@ -58,6 +60,15 @@ module.exports = function attachMP(server) {
     room.players.forEach(p => { p.ready = false; }); // clear for late joiners — they start on their own ready
     bcast(room, { t: 'start', d: 1500, map: room.map });
     console.log('mp: ' + room.key + ' starting (' + room.players.size + ' players) on ' + room.map);
+  }
+
+  // private room by code — find-or-create keyed 'priv.CODE'; bypasses SR banding
+  // and mode/map matching entirely. The code IS the room.
+  function privRoom(code) {
+    const key = 'priv.' + code;
+    let r = rooms.get(key);
+    if (!r) { r = { key, map: 'yard', mode: 'tdm', band: null, phase: 'lobby', players: new Map(), bots: new Map() }; rooms.set(key, r); }
+    return r;
   }
 
   function checkAllEnded(room) {
@@ -93,6 +104,10 @@ module.exports = function attachMP(server) {
             if (g && g.until > Date.now() && g.name === name && r.players.size < (MODE_CAP[r.mode] || MAXP)) { room = r; ghost = g; } }); // a filled room can't take the ghost back — fresh seat elsewhere
           if (ghost) room.ghosts.delete(ghostId);
         }
+        // private code — 'priv.CODE' rooms bypass matchmaking entirely; the first
+        // joiner's mode/map stick. Code is alnum+-, ≤16 — it's shown to humans.
+        const rcode = (typeof m.key === 'string' && /^[A-Za-z0-9-]{2,16}$/.test(m.key)) ? m.key.toUpperCase() : null;
+        if (!room && rcode) { room = privRoom(rcode); if (!room.players.size) { room.mode = mode; room.map = String(m.map || 'yard').slice(0, 24); } }
         if (!room) room = pickRoom(String(m.map || 'yard').slice(0, 24), mode, +m.sr | 0);
         const sideCap = SIDE_CAP[room.mode] || MAXP;
         let t0 = 0; room.players.forEach(p => { if (p.team === 0) t0++; });
@@ -118,7 +133,7 @@ module.exports = function attachMP(server) {
           ended: room.phase === 'live' && !ghost ? 'live' : false,
         };
         room.players.set(me.id, me);
-        send(ws, { t: 'welcome', v: 3, id: me.id, team: me.team, map: room.map, mode: room.mode, phase: room.phase, rs: ghost ? 1 : 0, players: [...room.players.values()].map(pub), bots: [...room.bots.values()].map(botPub) });
+        send(ws, { t: 'welcome', v: 3, id: me.id, team: me.team, map: room.map, mode: room.mode, phase: room.phase, rs: ghost ? 1 : 0, key: room.key.slice(0, 5) === 'priv.' ? room.key.slice(5) : null, players: [...room.players.values()].map(pub), bots: [...room.bots.values()].map(botPub) });
         bcast(room, { t: '+p', p: pub(me) }, ws);
         console.log('mp: ' + me.name + (ghost ? ' RESUMED' : ' joined') + ' ' + room.key + ' (' + room.players.size + ' players)');
         return;
@@ -132,6 +147,15 @@ module.exports = function attachMP(server) {
         else maybeStart(room);
       } else if (m.t === 'ping') {
         send(ws, { t: 'pong', t0: m.t0 }); // app-level RTT — browser ws can't time ping frames
+      } else if (m.t === 'pi') {
+        // self-reported RTT — same trust level as the name field, lobby-only info
+        me.ms = Math.max(0, Math.min(9999, +m.ms | 0));
+        bcast(room, { t: 'pi', id: me.id, ms: me.ms }, ws);
+      } else if (m.t === 'chat') {
+        // preset callouts — the wire carries an index only, never text, so there is
+        // nothing to sanitize: the client's own constant table renders the words
+        const k = +m.k | 0;
+        if (k >= 0 && k < 12) bcast(room, { t: 'chat', id: me.id, k }, ws);
       } else if (m.t === 'team') {
         // lobby-phase team switching — honor it if the target side has a free slot
         const want = +m.team;

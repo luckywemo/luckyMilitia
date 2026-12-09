@@ -5755,7 +5755,7 @@
         var _opened=false, _seq=++NET.joinSeq;
         var openSock=function(){ if(_opened||_seq!==NET.joinSeq) return; _opened=true;
           try{ NET.ws=new WebSocket(wsURL()); }catch(e){ mpCardState('SERVER OFFLINE'); try{ lmToast('Could not reach the match server.'); }catch(e2){} NET.wantMp=false; return; }
-          NET.ws.onopen=function(){ NET.open=true; var _jm={t:'join',name:playerName(),char:LO.char||'op',weap:G.weapon||'m4',map:'yard',mode:NET.prefMode,team:NET.prefTeam,lv:lvlOf(CAREER.xp),sr:CAREER.sr|0}; if(NET.resumeId!=null) _jm.resume=NET.resumeId; NET.send(_jm); }; // pinned to yard — one room everyone lands in; resume asks the relay for our old slot back
+          NET.ws.onopen=function(){ NET.open=true; var _jm={t:'join',name:playerName(),char:LO.char||'op',weap:G.weapon||'m4',map:'yard',mode:NET.prefMode,team:NET.prefTeam,lv:lvlOf(CAREER.xp),sr:CAREER.sr|0}; if(NET.resumeId!=null) _jm.resume=NET.resumeId; if(NET.privCode) _jm.key=NET.privCode; NET.send(_jm); }; // pinned to yard — one room everyone lands in; resume asks the relay for our old slot back; privCode routes to a code-locked room
           NET.ws.onmessage=function(ev){ var m; try{ m=JSON.parse(ev.data); }catch(e){ return; } netMsg(m); };
           NET.ws.onclose=function(){ var was=G.mp, want=NET.wantMp, inRm=NET.inRoom; NET.open=false; NET.wantMp=false; NET.inRoom=false; for(var id in NET.remotes) netDrop(id);
             if((was||inRm)&&NET.resumeId!=null){ // dropped mid-room — the relay ghosts our slot for 60s; go reclaim it
@@ -5779,7 +5779,7 @@
           })();
         } else openSock();
       }
-      function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; NET.ready=false; NET.scoreSeen=false; NET.liveJoin=false; NET.resumed=false; NET.resumeId=null; try{ sessionStorage.removeItem('lm_mpslot'); }catch(e){} NET.joinSeq++; var r=el('mpRoom'); if(r) r.style.display='none'; // leaving on purpose abandons the slot — no ghost reclaim on the next join
+      function netLeave(){ NET.wantMp=false; G.mp=false; NET.inRoom=false; NET.roster=[]; NET.ready=false; NET.scoreSeen=false; NET.liveJoin=false; NET.resumed=false; NET.resumeId=null; NET.privCode=null; NET.roomKey=null; NET.rdyAt=0; try{ sessionStorage.removeItem('lm_mpslot'); }catch(e){} NET.joinSeq++; var r=el('mpRoom'); if(r) r.style.display='none'; // leaving on purpose abandons the slot — no ghost reclaim on the next join
         if(NET.ws){ try{ NET.ws.onclose=null; NET.ws.onmessage=null; NET.ws.onopen=null; NET.ws.close(); }catch(e){} NET.ws=null; }
         for(var id in NET.remotes) netDrop(id);
         if(NET.fillT){ clearTimeout(NET.fillT); NET.fillT=0; }
@@ -5787,29 +5787,37 @@
       function netMsg(m){
         NET.log=(NET.log||[]); NET.log.push(m.t); if(NET.log.length>30) NET.log.shift();
         if(m.t==='welcome'){ for(var _w in NET.remotes) netDrop(_w); NET.id=m.id; NET.team=m.team; NET.ready=false; NET.serverV=+m.v||0; NET.scoreSeen=false; NET.mode=(m.mode==='duel'||m.mode==='coop')?m.mode:'tdm'; NET.liveJoin=(m.phase==='live'); mpCardState('FIND A ROOM');
-          NET.resumed=!!m.rs; NET.resumeId=m.id; try{ sessionStorage.setItem('lm_mpslot',JSON.stringify({id:m.id,t:Date.now()})); }catch(e){} // the slot id survives a reload — the relay's ghost is what actually expires
+          NET.resumed=!!m.rs; NET.resumeId=m.id; NET.roomKey=m.key||null; try{ sessionStorage.setItem('lm_mpslot',JSON.stringify({id:m.id,t:Date.now()})); }catch(e){} // the slot id survives a reload — the relay's ghost is what actually expires
           NET.myBots={}; NET.botIdQ={0:[],1:[]}; NET.roomBots=(m.bots||[]).slice(); // late joiners inherit the room's fill bots
           pickMode='tdm'; pickDiff='regular'; pickMap=m.map||pickMap; NET.roomMap=m.map||'yard';
-          NET.roster=(m.players||[]).slice(); mpRoomShow();
+          NET.roster=(m.players||[]).slice(); NET.rdyAt=0; NET.roster.forEach(function(p){ if(p.ready&&!NET.rdyAt) NET.rdyAt=Date.now(); }); mpRoomShow(); // joining a room mid-ready — count down from the same first-ready moment we saw
           if(NET.resumed&&m.phase==='live'){ try{ lmToast('Reconnected — redeploying…'); }catch(e){} setTimeout(function(){ NET.send({t:'ready'}); },300); } // reclaimed slot mid-match — auto-ready drops us straight back in
           return; }
-        if(m.t==='pong'){ NET.pingMs=Date.now()-(+m.t0||Date.now()); return; }
+        if(m.t==='pong'){ NET.pingMs=Date.now()-(+m.t0||Date.now()); if(NET.open&&NET.inRoom) NET.send({t:'pi',ms:NET.pingMs}); return; } // report it — roster rows show everyone's ping before deploy
+        if(m.t==='pi'){ for(var _pi=0;_pi<NET.roster.length;_pi++){ if(NET.roster[_pi].id===m.id){ NET.roster[_pi].ms=+m.ms|0; break; } } if(NET.inRoom) mpRoomRender(); return; }
+        if(m.t==='chat'){ var _cp=null; for(var _ci=0;_ci<NET.roster.length;_ci++){ if(NET.roster[_ci].id===m.id){ _cp=NET.roster[_ci]; break; } }
+          var _cn=_cp?String(_cp.name||'Operator').replace(/[<>&"'`]/g,''):'Operator';
+          var _ck=MP_CHAT[+m.k|0]; if(_ck!=null){ var _f=el('mpFeed'); if(_f){ var _fd=document.createElement('div'); _fd.innerHTML='<b>'+_cn+'</b> '+_ck; _f.appendChild(_fd); while(_f.children.length>4) _f.removeChild(_f.firstChild); } }
+          return; }
         if(m.t==='rank'){ for(var _rk=0;_rk<NET.roster.length;_rk++){ if(NET.roster[_rk].id===m.id){ NET.roster[_rk].lv=+m.lv||1; NET.roster[_rk].sr=+m.sr|0; break; } }
           var _rrb=NET.remotes[m.id]; if(_rrb&&_rrb._pinfo){ _rrb._pinfo.lv=+m.lv||1; _rrb._pinfo.sr=+m.sr|0; } // mid-session promotion — badge stays fresh on every screen
           if(NET.inRoom) mpRoomRender(); return; }
         if(NET.inRoom){ // waiting lobby — roster msgs update the list, everything else waits for deploy
           if(m.t==='+p'&&m.p&&m.p.id!==NET.id){ if(!NET.roster.some(function(r){return r.id===m.p.id})) NET.roster.push(m.p); mpRoomRender(); }
           else if(m.t==='-p'){ NET.roster=NET.roster.filter(function(r){return r.id!==m.id}); mpRoomRender(); }
-          else if(m.t==='ready'){ for(var ri=0;ri<NET.roster.length;ri++) if(NET.roster[ri].id===m.id){ NET.roster[ri].ready=m.on; break; } mpRoomRender(); }
+          else if(m.t==='ready'){ for(var ri=0;ri<NET.roster.length;ri++) if(NET.roster[ri].id===m.id){ NET.roster[ri].ready=m.on; break; }
+            var _any=false; NET.roster.forEach(function(p){ if(p.ready) _any=true; });
+            if(_any&&!NET.rdyAt) NET.rdyAt=Date.now(); else if(!_any) NET.rdyAt=0; // mirror the relay's rdySince clock
+            mpRoomRender(); }
           else if(m.t==='team'){ for(var ti=0;ti<NET.roster.length;ti++) if(NET.roster[ti].id===m.id){ NET.roster[ti].team=m.team; break; }
             if(m.id===NET.id){ NET.team=m.team;
               for(var _tbi in NET.myBots){ NET.send({t:'bdel',id:_tbi}); netDrop(_tbi); } NET.myBots={}; NET.botIdQ={0:[],1:[]}; NET.pendingFill=[0,0]; mpFillSoon(); } // side swap retires the old fill set — bots' local teams were relative to the old side
             mpRoomRender(); }
           else if(m.t==='start'){ var ss=el('mpRoomSub'); if(ss) ss.textContent='ALL READY — DEPLOYING…';
-            var dd2=el('mpDeploy'); if(dd2) dd2.textContent='DEPLOYING…';
+            NET.rdyAt=0; var dd2=el('mpDeploy'); if(dd2) dd2.textContent='DEPLOYING…';
             if(m.map&&MAPCFG[m.map]) pickMap=m.map; // the room rotates arenas — honor the host's pick for this round
             var _sq=NET.joinSeq; setTimeout(function(){ if(_sq===NET.joinSeq) mpStartNow(); }, Math.max(0,Math.min(8000,+m.d||1200))); } // a stale timer must not deploy a different room
-          else if(m.t==='lobby'){ NET.liveJoin=false; mpRoomRender(); } // the live match ended — the room we joined is open now
+          else if(m.t==='lobby'){ NET.liveJoin=false; NET.rdyAt=0; mpRoomRender(); } // the live match ended — the room we joined is open now
           else if(m.t==='+b'&&m.b){ for(var _bi=0;_bi<NET.roomBots.length;_bi++){ if(NET.roomBots[_bi].id===m.b.id){ NET.roomBots[_bi]=m.b; break; } } if(_bi===NET.roomBots.length) NET.roomBots.push(m.b); } // fills arriving mid-lobby queue for deploy — newest announce wins on recycled ids
           else if(m.t==='-b'){ NET.roomBots=NET.roomBots.filter(function(rb){return rb.id!==m.id}); }
           return; }
@@ -5949,13 +5957,32 @@
         try{ feedMsg('<em>'+(b.name||'Operator')+'</em> left the fight'); }catch(e){} }
 
       /* ---- online room (waiting lobby) — roster fills live until you deploy ---- */
-      function mpRoomShow(){ NET.inRoom=true; mpRoomRender(); var r=el('mpRoom'); if(r) r.style.display='flex'; }
+      var MP_CHAT=['READY UP','GL HF','ONE MORE','GG','HELLO','LET\'S GO']; // index-only on the wire — the relay never sees the words
+      function mpRoomShow(){ NET.inRoom=true; mpRoomRender(); var f=el('mpFeed'); if(f) f.innerHTML=''; var r=el('mpRoom'); if(r) r.style.display='flex'; }
+      function mpPrivCreate(){ var ch='ABCDEFGHJKMNPQRSTUVWXYZ23456789', c=''; for(var i=0;i<4;i++) c+=ch[(Math.random()*ch.length)|0]; netJoinPriv(c); } // 4-char code — easy to say out loud
+      function mpPrivJoin(){ var v=prompt('ROOM CODE'); if(v==null) return; v=String(v).toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,16); if(v.length<2){ try{ lmToast('Codes are 2-16 letters/numbers.'); }catch(e){} return; } netJoinPriv(v); }
+      function netJoinPriv(code){ NET.privCode=(code||'').toUpperCase()||null; netJoin(); }
+      function mpPrivFlow(){ var v=prompt('PRIVATE ROOM — enter a code to join one, or leave blank to CREATE'); if(v===null) return; v=String(v).toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,16); if(v.length>=2) netJoinPriv(v); else mpPrivCreate(); }
+      function mpChatSend(k){ if(!NET.open) return; NET.send({t:'chat',k:k});
+        var _f=el('mpFeed'); if(_f){ var _fd=document.createElement('div'); _fd.innerHTML='<b>You</b> '+MP_CHAT[k]; _f.appendChild(_fd); while(_f.children.length>4) _f.removeChild(_f.firstChild); } }
+      (function(){ var cr=el('mpChatRow'); if(cr) cr.addEventListener('click', function(e){ var b=e.target.closest('button[data-k]'); if(b) mpChatSend(+b.getAttribute('data-k')); }); })();
+      // auto-start mirror — the relay drops the room 20s after ≥2 are ready with a laggard
+      // out. Client stamps the first 'ready' it sees and counts down the same window.
+      // The interval owns the DEPLOY label while in the room (mpRoomRender's set is a base).
+      setInterval(function(){ var b=el('mpDeploy'); if(!b||!NET.inRoom||b.textContent==='DEPLOYING…') return;
+        var nR=0; NET.roster.forEach(function(p){ if(p.ready) nR++; });
+        if(nR>=2&&nR<NET.roster.length&&NET.rdyAt){ var left=Math.max(0,20-Math.round((Date.now()-NET.rdyAt)/1000));
+          b.textContent=left>0?('AUTO-START '+left+'s'):'STARTING…'; }
+        else b.textContent=NET.serverV<2?'DEPLOY':(NET.ready?'READY ✓ — TAP TO STAND DOWN':'DEPLOY'); },500);
       function mpRoomRender(){
         var mapL=(MAPCFG[NET.roomMap]||{}).label||'TRAINING YARD';
         var nR=0; NET.roster.forEach(function(p){ if(p.ready) nR++; });
         var modeL=NET.mode==='duel'?'1V1 DUEL · FIRST TO 20':(NET.mode==='coop'?'CO-OP WAVES · SURVIVE 3:00':'TEAM DEATHMATCH');
         var sub=el('mpRoomSub'); if(sub) sub.textContent=(NET.liveJoin?'MATCH IN PROGRESS — NEXT ROUND WHEN IT ENDS · ':'')+mapL+' · '+modeL+' · '+NET.roster.length+' FIGHTER'+(NET.roster.length===1?'':'S')
-          +(NET.roster.length<2?' — WAITING FOR PLAYERS':' · '+nR+'/'+NET.roster.length+' READY'+(NET.ready&&nR<NET.roster.length?' — WAITING':''));
+          +(NET.roster.length<2?' — WAITING FOR PLAYERS':' · '+nR+'/'+NET.roster.length+' READY'+(NET.ready&&nR<NET.roster.length?' — WAITING':''))
+          +(NET.roomKey?' · CODE '+NET.roomKey:''); // private room — the shareable code stays visible
+        var ll=el('mpLoadLine'); if(ll) ll.textContent='YOUR KIT: '+loadoutText();
+        var mpv=el('mpMapPrev'); if(mpv) drawMapPrev(mpv, NET.roomMap||'yard');
         var mt=el('mpModeTdm'), md=el('mpModeDuel'), mc=el('mpModeCoop'), tb=el('mpTeamBlue'), tr=el('mpTeamRed');
         if(mt) mt.classList.toggle('on', NET.mode==='tdm'); if(md) md.classList.toggle('on', NET.mode==='duel'); if(mc) mc.classList.toggle('on', NET.mode==='coop');
         if(tb) tb.classList.toggle('on', NET.team===0); if(tr) tr.classList.toggle('on', NET.team===1);
@@ -5969,13 +5996,14 @@
           var nm=String(p.name||'Operator').replace(/[<>&"'`]/g,'')||'Operator';
           var nmEl=document.createElement('span'); nmEl.className='yn'; nmEl.textContent=p.id===NET.id?nm+' (You)':nm; d.appendChild(nmEl);
           var wEl=document.createElement('span'); wEl.textContent='LV '+(p.lv||1)+' · '+rankTier(p.sr||0).label+' · '+String(p.weap||'m4').toUpperCase()+(NET.serverV>=2?(p.ready?' · READY':' —'):''); d.appendChild(wEl);
+          if(p.ms>0||p.id===NET.id){ var _ms=p.id===NET.id?NET.pingMs:p.ms; if(_ms>0){ var msEl=document.createElement('span'); msEl.className='ping'+(_ms>150?' bad':''); msEl.textContent=_ms+'ms'; d.appendChild(msEl); } }
           (p.team===0?blue:red).appendChild(d); });
         if(!blue.children.length) blue.innerHTML='<div class="rp"><span class="yn">—</span></div>';
         if(!red.children.length) red.innerHTML='<div class="rp"><span class="yn">—</span></div>'; }
       function mpDeploy(){ // ready-up: everyone drops together once the whole room is ready
         if(!NET.open||NET.id==null){ try{ lmToast('Not connected — rejoin the room.'); }catch(e){} return; }
         if(NET.serverV<2){ mpStartNow(); return; } // old relay without ready-sync — keep solo drop behaviour
-        NET.ready=!NET.ready; NET.send({t:'ready',on:NET.ready}); mpRoomRender(); }
+        NET.ready=!NET.ready; if(NET.ready&&!NET.rdyAt) NET.rdyAt=Date.now(); else if(!NET.ready){ var _any=false; NET.roster.forEach(function(p){ if(p.ready) _any=true; }); if(!_any) NET.rdyAt=0; } NET.send({t:'ready',on:NET.ready}); mpRoomRender(); } // my own ready isn't echoed — stamp the countdown clock here too
       function mpStartNow(){ // actual drop — fires when the relay says everyone is ready (or instantly on old relays)
         if(!NET.inRoom) return;
         var _rsv=NET.resumed?{kills:G.kills||0,score:G.score||0,deaths:G.deaths||0,streak:G.streak||0,assists:G.assists||0}:null; // a resume redeploys mid-match — keep the frag ledger you earned before the drop
@@ -6105,7 +6133,12 @@
         set('mcName',c.label); set('mcDesc',c.desc);
         set('mcEnv',(c.env||'').toUpperCase()); set('mcSize',c.size? c.size[0]+' × '+c.size[1]+' m':'');
         set('mcPlayers',(c.players||'')+' PLAYERS'); set('mcWeather',((c.weather||'')+' · '+(c.time||'')).toUpperCase());
-        var cv=el('mapPrev'); if(!cv) return; var g=cv.getContext('2d'), S=cv.width;
+        var cv=el('mapPrev'); if(cv) drawMapPrev(cv, key);
+      }
+      // overhead preview, drawn from the map's real colliders — shared by the solo
+      // lobby's detail card and the MP room's mini map
+      function drawMapPrev(cv, key){
+        var c=MAPCFG[key]; if(!c||!cv) return; var g=cv.getContext('2d'), S=cv.width;
         var bb=c.bounds||[-29.4,-29.4,29.4,29.4];
         var w=bb[2]-bb[0], h=bb[3]-bb[1], sc=Math.min((S-14)/w,(S-14)/h), ox=(S-w*sc)/2-bb[0]*sc, oz=(S-h*sc)/2-bb[1]*sc;
         g.clearRect(0,0,S,S);
@@ -6237,10 +6270,10 @@
         var fake=[]; for(var i=0;i<14;i++){ var nm=BOT_NAMES[(Math.random()*BOT_NAMES.length)|0];
           fake.push('<span><b>'+nm+'</b> just reached level '+(2+((Math.random()*80)|0))+'</span>'); }
         draw(fake); // paint now — real rows swap in when the API answers
-        apiCall('GET','/api/leaderboard').then(function(r){
+        setTimeout(function(){ apiCall('GET','/api/leaderboard').then(function(r){
           var rows=(r&&r.rows)||[]; if(!rows.length) return;
           draw(rows.slice(0,12).map(function(row,j){ return '<span>#'+(j+1)+' <b>'+String(row.name||row.id).replace(/[<>&]/g,'')+'</b> — '+row.xp+' XP · '+row.kills+' elims · '+row.wins+'W</span>'; }));
-        }).catch(function(){}); // offline — keep the flavor rows
+        }).catch(function(){}); },0); // defer past API_BASE's assignment below — a synchronous call sees a hoisted-undefined var
       })();
       (function mpStatsPoll(){
         function tick(){
@@ -6251,7 +6284,7 @@
             var sub=el('mpRoomSub'); if(sub && NET.inRoom && r.online>0) sub.setAttribute('data-online', r.online+' ONLINE');
           }).catch(function(){});
         }
-        tick(); setInterval(tick, 10000);
+        setTimeout(tick,0); setInterval(tick, 10000); // same deferral — API_BASE assigns later in this IIFE
       })();
       var RANKNAMES=['RECRUIT','PRIVATE','PVT FIRST CLASS','CORPORAL','SERGEANT','STAFF SGT','SGT MAJOR','LIEUTENANT','CAPTAIN','MAJOR','COLONEL','BRIGADIER','GENERAL'];
       function rankName(l){ return RANKNAMES[Math.min(RANKNAMES.length-1,Math.floor((l-1)/4))]; }
@@ -6758,7 +6791,7 @@
           if(act==='mp') netJoin();
           else if(act==='coop'){ NET.prefMode='coop'; try{ localStorage.setItem('lm_mpMode','coop'); }catch(e2){} netJoin(); }
           else if(act==='ranks'){ var tb=document.querySelector('#menuTabs [data-tab="leader"]'); if(tb) tb.click(); }
-          else if(act==='priv'){ if(typeof netJoinPriv==='function') netJoinPriv(); else lmToast('Room codes are rolling out — use QUICKMATCH for now.'); }
+          else if(act==='priv'){ mpPrivFlow(); }
           return; }
         var b=e.target.closest('.soonBtn'); if(b) lmToast(b.getAttribute('data-f')+' requires online services — coming with real multiplayer, not faked here.'); });
       var bb=document.getElementById('boardBtn'); if(bb) bb.addEventListener('click', function(){ setBoard(!boardOpen); });
@@ -7743,6 +7776,9 @@
           }catch(e2){} }, 600);
         }
       }catch(e){}
+      // shared-room link — index.html#room=CODE drops straight into the private lobby
+      try{ var _rk=(location.hash||'').match(/room=([A-Za-z0-9-]{2,16})/);
+        if(_rk) setTimeout(function(){ try{ NET.privCode=_rk[1].toUpperCase(); netJoin(); }catch(e3){} },1200); }catch(e){}
 
       // silent asset preload — starts the moment the engine does; the entry card,
       // boot sequence and lobby all sit on top while ~200MB of assets warm behind them

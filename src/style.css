@@ -516,6 +516,17 @@
       .rosterTeam div.rp{font-size:12px;font-weight:700;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.06);display:flex;justify-content:space-between;gap:6px;}
       .rosterTeam div.rp:last-child{border-bottom:0;} .rosterTeam .rp span{color:var(--dim);font-size:10px;letter-spacing:.08em;font-weight:800;}
       .rosterTeam div.rp.you{color:#fff;} .rosterTeam div.rp.you span{color:var(--accent);}
+      .rosterTeam .rp .ping{color:#7bd88a;} .rosterTeam .rp .ping.bad{color:#ffb35a;}
+      .mpRoomInfo{display:grid;grid-template-columns:132px 1fr;gap:10px;margin:0 0 10px;align-items:start;}
+      #mpMapPrev{border-radius:8px;border:1px solid rgba(255,255,255,.14);background:rgba(14,18,22,.92);}
+      .mpRoomMeta{min-width:0;}
+      #mpLoadLine{font:800 11px/1.4 Arial;letter-spacing:.06em;color:#dfeaf4;}
+      .mpHint{font:800 9px/1.6 Arial;letter-spacing:.14em;color:var(--dim);margin-top:3px;}
+      .mpChatRow{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;}
+      .mpChatRow button{padding:4px 7px;border-radius:5px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#dfeaf4;font:800 9px Arial;letter-spacing:.1em;cursor:pointer;}
+      .mpChatRow button:hover{background:rgba(255,143,18,.16);border-color:#ff8f12;color:#fff;}
+      .mpFeed{min-height:32px;margin-top:7px;font:700 10px/1.5 Arial;letter-spacing:.05em;color:#9fb0bd;}
+      .mpFeed div b{color:#ff8f12;}
       .loadoutGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:1440px;width:100%;margin:0 auto;padding:12px 14px;}
       .optGrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
       .optGrid button,.opGrid button{flex:none;min-width:0;text-align:left;padding:10px 11px;border-radius:7px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.22);color:#fff;font-family:inherit;font-weight:900;font-size:12px;letter-spacing:.03em;cursor:pointer;display:flex;flex-direction:column;gap:2px;}
