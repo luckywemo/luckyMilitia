@@ -7318,21 +7318,25 @@
       ];
       function cineStart(){
         if(CINE.on) return; CINE.on=true; CINE.t=0; CINE.cap=-1;
+        CINE.lite=!!PL_LIGHT; // touch: no live vignette — map+six skinned rigs decoding in one burst jetsam-kills iOS tabs. Story card over the keyart instead; same beats, zero GLB cost.
         var bo=el('bootOverlay'); if(bo) bo.style.display='none'; // the canvas IS the screen now
-        applyMap('yard');
-        G.mode='tdm'; // botsFight() → the vignette squads hunt each other through the normal AI
-        G.respawnT=1e9; // pickTarget never considers the player — all fire stays bot-vs-bot
-        CINE.bots.length=0;
-        var marks=[[-6,0,20],[0,0,22],[6,0,19],[-4,0,-8],[3,0,-11],[9,0,-6]];
-        for(var i=0;i<6;i++){
-          spawnBot(1, i<3?0:1); var b=bots[bots.length-1]; if(!b) continue;
-          b.pos.set(marks[i][0],0,marks[i][2]); b.mesh.position.copy(b.pos);
-          b.hp=b.maxHp=600; b._cine=true; CINE.bots.push(b); // tanky — corpses are dressing, but the firefight must survive to beat 3
-        }
-        player.pos.set(0,0,21); player.y=0; player.hp=maxHp(); // parked inside the blue line — stray enemy fire reads as aimed at the squad
-        gun.visible=false; G.state='cine'; document.body.classList.add('cine'); // HUD chrome off — the canvas + letterbox are the whole screen
-        var ov=el('cineOverlay'); if(ov){ ov.style.display='block'; ov.classList.remove('endcard'); }
+        var ov=el('cineOverlay'); if(ov){ ov.style.display='block'; ov.classList.remove('endcard'); ov.classList.toggle('lite',CINE.lite); }
         var cap=el('cineCap'); if(cap){ cap.classList.remove('on'); cap.innerHTML=''; }
+        if(!CINE.lite){
+          applyMap('yard');
+          G.mode='tdm'; // botsFight() → the vignette squads hunt each other through the normal AI
+          G.respawnT=1e9; // pickTarget never considers the player — all fire stays bot-vs-bot
+          CINE.bots.length=0;
+          var marks=[[-6,0,20],[0,0,22],[6,0,19],[-4,0,-8],[3,0,-11],[9,0,-6]];
+          for(var i=0;i<6;i++){
+            spawnBot(1, i<3?0:1); var b=bots[bots.length-1]; if(!b) continue;
+            b.pos.set(marks[i][0],0,marks[i][2]); b.mesh.position.copy(b.pos);
+            b.hp=b.maxHp=600; b._cine=true; CINE.bots.push(b); // tanky — corpses are dressing, but the firefight must survive to beat 3
+          }
+          player.pos.set(0,0,21); player.y=0; player.hp=maxHp(); // parked inside the blue line — stray enemy fire reads as aimed at the squad
+          gun.visible=false;
+        }
+        G.state='cine'; document.body.classList.add('cine'); // HUD chrome off — the canvas + letterbox are the whole screen
         setMusic('tense');
         window.__cineDbg=function(){ return {t:+CINE.t.toFixed(2),on:CINE.on,endT:CINE.endT,cap:CINE.cap,state:G.state,pl:PL.done+'/'+PL.total,nBots:CINE.bots.length,err:(el('errBox')||{}).textContent}; };
         setTimeout(function(){ // skip binds — delayed so the deploy click itself can't skip
@@ -7344,6 +7348,7 @@
       function cineSkip(){ if(!CINE.on) return; CINE.endT=Math.min(CINE.endT,CINE.t+0.9); var ov=el('cineOverlay'); if(ov) ov.classList.add('endcard'); } // fast-fade to the title card, then out
       function cineTick(dt){
         CINE.t+=dt;
+        if(!CINE.lite){
         var seg=CINE_CAM[0];
         for(var i=0;i<CINE_CAM.length;i++){ if(CINE.t>=CINE_CAM[i].t0) seg=CINE_CAM[i]; }
         var t0=seg.t0, t1=CINE.endT;
@@ -7354,6 +7359,7 @@
         gun.visible=false;
         for(var k=0;k<CINE.bots.length;k++){ if(!CINE.bots[k].dead||CINE.bots[k].fallT>0) updateBot(CINE.bots[k],dt); }
         fxDecay(dt); // vignette tracers/sparks fade like real fire — otherwise they accumulate at full opacity
+        }
         var cap=el('cineCap');
         for(var c=0;c<CINE_CAP.length;c++){ if(CINE.t>=CINE_CAP[c].t) CINE.cap=c; }
         if(cap){ var cur=CINE_CAP[CINE.cap], want=cur?('<i>'+cur.k+'</i>'+cur.line.replace(/\n/g,'<br>')):'';
