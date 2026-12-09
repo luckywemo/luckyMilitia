@@ -6903,19 +6903,58 @@
         }
       }
       var _fqE=new THREE.Quaternion(), _fpF=new THREE.Vector3();
+      /* tracers & sparks fade — shared by every camera path so FX spawned outside
+         'playing' (cine bots, killcam squads) decays instead of freezing on screen */
+      function fxDecay(dt){
+        for(var t=tracers.length-1;t>=0;t--){
+          tracers[t].life-=dt;
+          tracers[t].line.material.opacity=Math.max(0,tracers[t].life/0.07)*0.9;
+          if(tracers[t].life<=0){ scene.remove(tracers[t].line);
+            tracers[t].line.geometry.dispose(); tracers[t].line.material.dispose(); tracers.splice(t,1); }
+        }
+        for(var s=sparks.length-1;s>=0;s--){
+          var sp=sparks[s]; sp.life-=dt;
+          if(sp.kind==='ring'){
+            var rs=1+dt*16; sp.m.scale.multiplyScalar(rs);
+            sp.m.material.opacity=Math.max(0, sp.life*1.7);
+          } else if(sp.kind==='decal'){
+            sp.m.material.opacity=Math.max(0, Math.min(0.55, sp.life*0.35));
+          } else if(sp.kind==='smoke'){
+            sp.m.quaternion.copy(camera.quaternion);
+            sp.m.position.addScaledVector(sp.v,dt); sp.v.multiplyScalar(Math.pow(0.25,dt));
+            var grow=1+dt*2.6; sp.m.scale.multiplyScalar(grow);
+            sp.m.material.opacity=Math.max(0, Math.min(0.5, sp.life*0.8));
+          } else if(sp.kind==='fxflash'){
+            sp.m.material.opacity=Math.max(0,sp.life/0.07)*0.95;
+          } else if(sp.kind==='colsmoke'){
+            sp.m.quaternion.copy(camera.quaternion);
+            sp.m.position.addScaledVector(sp.v,dt); sp.v.multiplyScalar(Math.pow(0.82,dt)); // column smoke keeps rising
+            sp.m.scale.multiplyScalar(1+dt*0.55);
+            sp.m.material.opacity=Math.max(0, Math.min(0.4, sp.life*0.5));
+          } else if(sp.kind==='shell'){
+            sp.v.y-=9.5*dt; sp.m.position.addScaledVector(sp.v,dt);
+            sp.m.rotation.x+=(sp.spin||10)*dt; sp.m.rotation.z+=(sp.spin||10)*0.7*dt;
+            if(sp.m.position.y<0.03){ sp.m.position.y=0.03; sp.v.y*=-0.3; sp.v.x*=0.6; sp.v.z*=0.6; }
+          } else {
+            sp.v.y-=7*dt; sp.m.position.addScaledVector(sp.v,dt);
+            sp.m.scale.setScalar(Math.max(0.01,sp.life/0.32));
+          }
+          if(sp.life<=0){ scene.remove(sp.m); if(sp.m.geometry) sp.m.geometry.dispose(); if(sp.m.material) sp.m.material.dispose(); sparks.splice(s,1); }
+        }
+      }
       function step(dt, now){
         // idle camera drift on menu
         if(G.state!=='playing'){
           var t=now*0.07;
           if(G.state==='cine'){ cineTick(dt); return; }
-          if(G.state==='over' && G.killcamT>0 && G.lastKC && performance.now()<G.killcamEnd){ var ka=(2.8-(G.killcamEnd-performance.now())/1000)*0.3+0.4; camera.position.set(G.lastKC.x+Math.sin(ka)*4.4, 2.2, G.lastKC.z+Math.cos(ka)*4.4); camera.lookAt(G.lastKC.x,0.8,G.lastKC.z); gun.visible=false; for(var kci=bots.length-1;kci>=0;kci--) updateBot(bots[kci],dt*0.3); return; }
-          if(G.state==='over' && G.podium){ camera.position.set(G.podium.x+Math.sin(t*3)*0.4, 1.5, G.podium.z+5.4); camera.lookAt(G.podium.x,1.05,G.podium.z); gun.visible=false; for(var pdi=0;pdi<bots.length;pdi++) updateBot(bots[pdi],dt); return; }
+          if(G.state==='over' && G.killcamT>0 && G.lastKC && performance.now()<G.killcamEnd){ var ka=(2.8-(G.killcamEnd-performance.now())/1000)*0.3+0.4; camera.position.set(G.lastKC.x+Math.sin(ka)*4.4, 2.2, G.lastKC.z+Math.cos(ka)*4.4); camera.lookAt(G.lastKC.x,0.8,G.lastKC.z); gun.visible=false; for(var kci=bots.length-1;kci>=0;kci--) updateBot(bots[kci],dt*0.3); fxDecay(dt); return; }
+          if(G.state==='over' && G.podium){ camera.position.set(G.podium.x+Math.sin(t*3)*0.4, 1.5, G.podium.z+5.4); camera.lookAt(G.podium.x,1.05,G.podium.z); gun.visible=false; for(var pdi=0;pdi<bots.length;pdi++) updateBot(bots[pdi],dt); fxDecay(dt); return; }
           camera.position.set(Math.sin(t)*15, 5.0, Math.cos(t)*15);
           camera.lookAt(0,1.1,0);
           gun.visible=true; gun.position.set(0.28,-0.26,-0.45); gun.rotation.set(Math.sin(now*0.8)*0.01,Math.sin(now*0.5)*0.02,0);
           // still animate bots if any remain on the end screen
           for(var i=bots.length-1;i>=0;i--){ if(updateBot(bots[i],0)){} }
-          return;
+          fxDecay(dt); return;
         }
         gun.visible=true;
         if(G.paused){ return; }
@@ -7210,42 +7249,7 @@
           if(_rm){ removeBotMesh(bots[i]); bots.splice(i,1); }
         }
         updateTags(dt); updTeamHUD();
-        // tracers & sparks
-        for(var t=tracers.length-1;t>=0;t--){
-          tracers[t].life-=dt;
-          tracers[t].line.material.opacity=Math.max(0,tracers[t].life/0.07)*0.9;
-          if(tracers[t].life<=0){ scene.remove(tracers[t].line);
-            tracers[t].line.geometry.dispose(); tracers[t].line.material.dispose(); tracers.splice(t,1); }
-        }
-        for(var s=sparks.length-1;s>=0;s--){
-          var sp=sparks[s]; sp.life-=dt;
-          if(sp.kind==='ring'){
-            var rs=1+dt*16; sp.m.scale.multiplyScalar(rs);
-            sp.m.material.opacity=Math.max(0, sp.life*1.7);
-          } else if(sp.kind==='decal'){
-            sp.m.material.opacity=Math.max(0, Math.min(0.55, sp.life*0.35));
-          } else if(sp.kind==='smoke'){
-            sp.m.quaternion.copy(camera.quaternion);
-            sp.m.position.addScaledVector(sp.v,dt); sp.v.multiplyScalar(Math.pow(0.25,dt));
-            var grow=1+dt*2.6; sp.m.scale.multiplyScalar(grow);
-            sp.m.material.opacity=Math.max(0, Math.min(0.5, sp.life*0.8));
-          } else if(sp.kind==='fxflash'){
-            sp.m.material.opacity=Math.max(0,sp.life/0.07)*0.95;
-          } else if(sp.kind==='colsmoke'){
-            sp.m.quaternion.copy(camera.quaternion);
-            sp.m.position.addScaledVector(sp.v,dt); sp.v.multiplyScalar(Math.pow(0.82,dt)); // column smoke keeps rising
-            sp.m.scale.multiplyScalar(1+dt*0.55);
-            sp.m.material.opacity=Math.max(0, Math.min(0.4, sp.life*0.5));
-          } else if(sp.kind==='shell'){
-            sp.v.y-=9.5*dt; sp.m.position.addScaledVector(sp.v,dt);
-            sp.m.rotation.x+=(sp.spin||10)*dt; sp.m.rotation.z+=(sp.spin||10)*0.7*dt;
-            if(sp.m.position.y<0.03){ sp.m.position.y=0.03; sp.v.y*=-0.3; sp.v.x*=0.6; sp.v.z*=0.6; }
-          } else {
-            sp.v.y-=7*dt; sp.m.position.addScaledVector(sp.v,dt);
-            sp.m.scale.setScalar(Math.max(0.01,sp.life/0.32));
-          }
-          if(sp.life<=0){ scene.remove(sp.m); if(sp.m.geometry) sp.m.geometry.dispose(); if(sp.m.material) sp.m.material.dispose(); sparks.splice(s,1); }
-        }
+        fxDecay(dt); // tracers & sparks
         if(dustPts) dustPts.rotation.y += dt*0.01;
         if(typeof emberPts!=='undefined' && emberPts){ emberPts.rotation.y-=dt*0.02; emberPts.position.y=Math.sin(now*0.5)*0.35; }
         warTick(dt, now);
@@ -7349,6 +7353,7 @@
         camera.lookAt(seg.look[0],seg.look[1],seg.look[2]);
         gun.visible=false;
         for(var k=0;k<CINE.bots.length;k++){ if(!CINE.bots[k].dead||CINE.bots[k].fallT>0) updateBot(CINE.bots[k],dt); }
+        fxDecay(dt); // vignette tracers/sparks fade like real fire — otherwise they accumulate at full opacity
         var cap=el('cineCap');
         for(var c=0;c<CINE_CAP.length;c++){ if(CINE.t>=CINE_CAP[c].t) CINE.cap=c; }
         if(cap){ var cur=CINE_CAP[CINE.cap], want=cur?('<i>'+cur.k+'</i>'+cur.line.replace(/\n/g,'<br>')):'';
@@ -7365,6 +7370,7 @@
         var ov=el('cineOverlay'); if(ov) ov.style.display='none';
         for(var i=0;i<CINE.bots.length;i++){ var b=CINE.bots[i]; var ix=bots.indexOf(b); if(ix>-1) bots.splice(ix,1); removeBotMesh(b); }
         CINE.bots.length=0; G.respawnT=0; G.state='menu'; document.body.classList.remove('cine'); setMusic('menu');
+        fxDecay(999); // no vignette FX crosses into the lobby
         var frac=PL.total? PL.done/PL.total : 1;
         if(frac>=1||_enterReady){ _enterReady=false; enterDone(); } // assets finished under the story — straight to the lobby
         else { var bo=el('bootOverlay'); if(bo){ bo.style.display='flex'; bo.classList.remove('gone'); } } // still loading — hand back to the progress bar
