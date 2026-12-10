@@ -783,12 +783,22 @@
       #cineSkip{position:absolute;right:18px;bottom:13.5vh;padding:8px 14px;border-radius:6px;border:1px solid rgba(255,255,255,.28);background:rgba(10,14,18,.55);color:#c9d6e2;font:800 11px Arial;letter-spacing:.16em;cursor:pointer;transition:border-color .15s,color .15s;}
       #cineSkip:hover{border-color:#ff8f12;color:#fff;}
       #cineOverlay.endcard #cineSkip,#cineOverlay.endcard #cineCap{opacity:0;pointer-events:none;transition:opacity .4s;}
-      /* lite mode (touch): no live 3D — the story card plays over the keyart poster */
-      #cinePoster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;filter:brightness(.6) saturate(.9);}
+      /* lite mode (touch): no live 3D — the story card plays over the keyart; <picture> picks the right asset per orientation */
+      #cinePoster,#cinePoster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;filter:brightness(.72) saturate(.92);}
       #cineOverlay.lite{background:#04070c;}
-      #cineOverlay.lite #cinePoster{display:block;animation:cineZoom 24s ease-in-out infinite alternate;}
-      @keyframes cineZoom{from{transform:scale(1.04) translateX(0);}to{transform:scale(1.13) translateX(-1.6%);}}
-      @media (prefers-reduced-motion:reduce){ #cineOverlay.lite #cinePoster{animation:none;} }
+      #cineOverlay.lite #cinePoster,#cineOverlay.lite #cinePoster img{display:block;}
+      #cineOverlay.lite #cinePoster img{animation:cineZoom 24s ease-in-out infinite alternate;object-position:center 38%;}
+      @keyframes cineZoom{from{transform:scale(1.03) translateX(0);}to{transform:scale(1.10) translateX(-1.4%);}}
+      @media (max-height:500px){ /* landscape phones — keep bars+caption off the frame's throat */
+        .cineBar{height:8vh;} #cineOverlay.endcard .cineBar{height:44vh;}
+        #cineCap{bottom:10.5vh;font-size:14px;padding:0 12px;}
+        #cineSkip{bottom:10.5vh;right:12px;}
+      }
+      @media (max-width:600px){ /* portrait phones — captions wrap 2 lines; park SKIP under the top bar instead */
+        #cineSkip{top:calc(11vh + 10px);bottom:auto;right:14px;}
+        #cineOverlay.endcard #cineSkip{opacity:0;}
+      }
+      @media (prefers-reduced-motion:reduce){ #cineOverlay.lite #cinePoster img{animation:none;} }
       /* cinematic mode — every DOM layer hides except the 3D canvas and the cine overlay */
       body.cine *{visibility:hidden;}
       body.cine #scene,body.cine #scene *,body.cine #cineOverlay,body.cine #cineOverlay *{visibility:visible;}
