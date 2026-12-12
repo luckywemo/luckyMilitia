@@ -52,7 +52,7 @@ async function auth(req) {
 }
 
 /* ---------- helpers ---------- */
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.cjs': 'text/plain', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.cjs': 'text/plain', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.ico': 'image/x-icon', '.mp4': 'video/mp4', '.webm': 'video/webm' };
 function send(res, code, body, headers) {
   const data = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
   res.writeHead(code, Object.assign({ 'content-type': typeof body === 'object' && !Buffer.isBuffer(body) ? 'application/json' : 'text/plain', 'access-control-allow-origin': CORS_ORIGIN }, headers || {}));
@@ -173,9 +173,22 @@ const server = http.createServer(async (req, res) => {
     if (se || !st.isFile()) return send(res, 404, 'not found');
     const etag = 'W/"' + st.size.toString(16) + '-' + (+st.mtimeMs).toString(16) + '"';
     if (req.headers['if-none-match'] === etag) return send(res, 304, '', { etag, 'cache-control': 'no-cache' });
+    const ctype = MIME[path.extname(file)] || 'application/octet-stream';
+    /* byte ranges — iOS Safari refuses <video> without them (it probes bytes=0-1 first) */
+    const rng = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (rng && ctype.startsWith('video/')) {
+      const start = rng[1] === '' ? 0 : +rng[1];
+      const end = rng[2] === '' ? st.size - 1 : Math.min(+rng[2], st.size - 1);
+      if (start >= st.size || end < start) return send(res, 416, '', { 'content-range': 'bytes */' + st.size });
+      const s = fs.createReadStream(file, { start, end });
+      res.writeHead(206, { 'content-type': ctype, 'content-length': end - start + 1, 'content-range': 'bytes ' + start + '-' + end + '/' + st.size, 'accept-ranges': 'bytes', 'cache-control': 'no-cache', etag, 'access-control-allow-origin': CORS_ORIGIN });
+      return s.pipe(res);
+    }
     fs.readFile(file, (e, data) => {
       if (e) return send(res, 404, 'not found');
-      send(res, 200, data, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache', etag });
+      const h = { 'content-type': ctype, 'cache-control': 'no-cache', etag };
+      if (ctype.startsWith('video/')) h['accept-ranges'] = 'bytes';
+      send(res, 200, data, h);
     });
   });
 });

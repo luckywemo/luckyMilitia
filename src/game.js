@@ -974,6 +974,7 @@
         MQF.files.forEach(function(u){ add(u,function(){ plFetch(u); }); });
         ['yard','docks','dust','shipment','frost','nuke','rust','raid','dome','valley','region'].forEach(function(k){ var u='assets/ui/thumbs/'+k+'.png'; add(u,function(){ plImg(u); }); });
         ['assets/logo.webp','assets/key-art.webp','assets/soldier-poster.webp'].forEach(function(u){ add(u,function(){ plFetch(u); }); });
+        if(PL_LIGHT) add('assets/cine_lite.mp4',function(){ plFetch('assets/cine_lite.mp4'); }); // the lite cinematic IS part of the download — buffered before DEPLOY
         if(!PL_LIGHT){ // ~200MB of GLB bytes queued for IDB writes on page-open is a jetsam kill on iOS —
           // touch devices fetch these on demand at deploy instead (IDB still caches them after)
           ['assets/models/soldier.glb','assets/models/soldier_swat.glb','assets/models/soldier_green.glb','assets/models/char_punk.glb','assets/models/char_casual.glb','assets/models/char_hoodie.glb','assets/models/char_worker.glb','assets/models/char_farmer.glb','assets/models/char_suit.glb','assets/models/char_adventurer.glb','assets/models/char_beach.glb','assets/models/char_king.glb','assets/models/char_astronaut.glb','assets/models/show_warrior.glb','assets/models/show_armored.glb','assets/models/show_scout.glb','assets/models/show_lawman.glb','assets/models/show_trooper.glb'].forEach(function(u){ add(u,function(){ plFetch(u); }); });
@@ -6946,7 +6947,7 @@
         // idle camera drift on menu
         if(G.state!=='playing'){
           var t=now*0.07;
-          if(G.state==='cine'){ cineTick(dt); return; }
+          if(G.state==='cine'){ cineTick(CINE.hold?0:dt); return; } // CINE.hold freezes the clock — frame-exact captures drive cineTick manually
           if(G.state==='over' && G.killcamT>0 && G.lastKC && performance.now()<G.killcamEnd){ var ka=(2.8-(G.killcamEnd-performance.now())/1000)*0.3+0.4; camera.position.set(G.lastKC.x+Math.sin(ka)*4.4, 2.2, G.lastKC.z+Math.cos(ka)*4.4); camera.lookAt(G.lastKC.x,0.8,G.lastKC.z); gun.visible=false; for(var kci=bots.length-1;kci>=0;kci--) updateBot(bots[kci],dt*0.3); fxDecay(dt); return; }
           if(G.state==='over' && G.podium){ camera.position.set(G.podium.x+Math.sin(t*3)*0.4, 1.5, G.podium.z+5.4); camera.lookAt(G.podium.x,1.05,G.podium.z); gun.visible=false; for(var pdi=0;pdi<bots.length;pdi++) updateBot(bots[pdi],dt); fxDecay(dt); return; }
           camera.position.set(Math.sin(t)*15, 5.0, Math.cos(t)*15);
@@ -7316,8 +7317,11 @@
         {t:6.0,  k:'THE SITUATION', line:'THE MILITIA TOOK THIS GROUND LAST NIGHT.\nEIGHT WENT IN. NONE CAME OUT.'},
         {t:12.0, k:'INSERTION', line:'TODAY, IT TAKES SOMEONE LUCKY.'},
       ];
+      /* capture hooks — tools/cinecapture.cjs drives frame-exact renders of the real vignette into the mp4 mobile plays */
+      window.__cineStep=function(dt){ cineTick(dt); };
+      window.__cineCap=function(v){ CINE.hold=!!v; };
       function cineStart(){
-        if(CINE.on) return; CINE.on=true; CINE.t=0; CINE.cap=-1;
+        if(CINE.on) return; CINE.on=true; CINE.t=0; CINE.cap=-1; CINE.hold=false;
         CINE.lite=!!PL_LIGHT; // touch: no live vignette — map+six skinned rigs decoding in one burst jetsam-kills iOS tabs. Story card over the keyart instead; same beats, zero GLB cost.
         var bo=el('bootOverlay'); if(bo) bo.style.display='none'; // the canvas IS the screen now
         var ov=el('cineOverlay'); if(ov){ ov.style.display='block'; ov.classList.remove('endcard'); ov.classList.toggle('lite',CINE.lite); }
@@ -7338,6 +7342,10 @@
         }
         G.state='cine'; document.body.classList.add('cine'); // HUD chrome off — the canvas + letterbox are the whole screen
         setMusic('tense');
+        if(CINE.lite){ var vid=el('cineVid'); if(vid){ vid.setAttribute('src','assets/cine_lite.mp4'); var _vp=vid.play(); if(_vp&&_vp.catch) _vp.catch(function(){}); vid._ok=true; if(ov) ov.classList.add('liteVid');
+          vid.onloadedmetadata=function(){ if(vid.duration) CINE.endT=Math.min(CINE.endT,vid.duration); }; // footage owns the clock — don't out-wait it
+          vid.onended=function(){ cineEnd(); };
+          vid.onerror=function(){ vid._ok=false; if(ov) ov.classList.remove('liteVid'); }; } } // no mp4 (or decode fail) → the static poster + DOM captions still run
         window.__cineDbg=function(){ return {t:+CINE.t.toFixed(2),on:CINE.on,endT:CINE.endT,cap:CINE.cap,state:G.state,pl:PL.done+'/'+PL.total,nBots:CINE.bots.length,err:(el('errBox')||{}).textContent}; };
         setTimeout(function(){ // skip binds — delayed so the deploy click itself can't skip
           var sk=el('cineSkip'); if(sk) sk.addEventListener('click', cineSkip);
@@ -7345,9 +7353,11 @@
         },500);
       }
       function cineKey(e){ if(e.type==='mousedown'&&e.target&&e.target.id==='cineSkip') return; cineSkip(); }
-      function cineSkip(){ if(!CINE.on) return; CINE.endT=Math.min(CINE.endT,CINE.t+0.9); var ov=el('cineOverlay'); if(ov) ov.classList.add('endcard'); } // fast-fade to the title card, then out
+      function cineSkip(){ if(!CINE.on) return; CINE.endT=Math.min(CINE.endT,CINE.t+0.9); var ov=el('cineOverlay'); if(ov) ov.classList.add('endcard'); var vid=el('cineVid'); if(CINE.lite&&vid&&vid._ok&&vid.duration) vid.currentTime=Math.max(vid.currentTime||0,vid.duration-2.4); } // fast-fade to the title card, then out — video seeks into its baked endcard
       function cineTick(dt){
-        CINE.t+=dt;
+        var _vid=el('cineVid');
+        if(CINE.lite&&_vid&&_vid._ok) CINE.t=Math.max(CINE.t,_vid.currentTime||0); // the mp4 owns the clock — captions/endcard/endT track the real footage
+        else CINE.t+=dt;
         if(!CINE.lite){
         var seg=CINE_CAM[0];
         for(var i=0;i<CINE_CAM.length;i++){ if(CINE.t>=CINE_CAM[i].t0) seg=CINE_CAM[i]; }
@@ -7373,7 +7383,8 @@
         if(!CINE.on) return; CINE.on=false;
         document.removeEventListener('keydown', cineKey); document.removeEventListener('mousedown', cineKey);
         var sk=el('cineSkip'); if(sk) sk.removeEventListener('click', cineSkip);
-        var ov=el('cineOverlay'); if(ov) ov.style.display='none';
+        var ov=el('cineOverlay'); if(ov){ ov.style.display='none'; ov.classList.remove('liteVid'); }
+        var vid=el('cineVid'); if(vid){ vid.pause(); vid._ok=false; }
         for(var i=0;i<CINE.bots.length;i++){ var b=CINE.bots[i]; var ix=bots.indexOf(b); if(ix>-1) bots.splice(ix,1); removeBotMesh(b); }
         CINE.bots.length=0; G.respawnT=0; G.state='menu'; document.body.classList.remove('cine'); setMusic('menu');
         fxDecay(999); // no vignette FX crosses into the lobby

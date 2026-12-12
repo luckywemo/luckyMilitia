@@ -799,6 +799,12 @@
         #cineOverlay.endcard #cineSkip{opacity:0;}
       }
       @media (prefers-reduced-motion:reduce){ #cineOverlay.lite #cinePoster img{animation:none;} }
+      /* lite + video: the real captured flythrough — captions/endcard are baked into the mp4 */
+      #cineVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;background:#000;}
+      @media (orientation:portrait){ #cineVid{object-fit:contain;} } /* landscape footage on a portrait screen letterboxes clean instead of cropping */
+      #cineOverlay.liteVid #cineVid{display:block;}
+      #cineOverlay.liteVid #cinePoster{display:none!important;}
+      #cineOverlay.liteVid #cineCap{display:none;}
       /* cinematic mode — every DOM layer hides except the 3D canvas and the cine overlay */
       body.cine *{visibility:hidden;}
       body.cine #scene,body.cine #scene *,body.cine #cineOverlay,body.cine #cineOverlay *{visibility:visible;}
