@@ -3574,7 +3574,7 @@
         ammo:30, reserve:120, reloading:0, reloadDur:1.05, lastShot:0, firing:false, shake:0, ads:false, streak:0, bestStreak:0,
         weapon:'m4', wAmmo:{}, nades:2, uavT:0, airReady:false, uavUsed:false, mode:'tdm', map:'yard', teamKills:0, enemyKills:0, respawnT:0, stepT:0, domT:0, lastAttacker:null, lastAttackerName:'Hostile',
         bobT:0, spawnQueue:0, betweenT:0,
-        headshots:0, diff:'regular', sens:1, autoAim:touchOnly(), aimLock:null, paused:false, countdown:0, prematch:0, cdShown:-1, dmgNums:true,
+        headshots:0, diff:'regular', sens:1, autoAim:touchOnly(), autoFire:false, aimLock:null, paused:false, countdown:0, prematch:0, cdShown:-1, dmgNums:true,
         crouch:false, eyeH:1.62, slideT:0, slideVx:0, slideVz:0,
         ggWins:12, hpPoints:0, hpIdx:0, hpTimer:30, hpTick:0, objT:0, zoneR:44, zoneTick:0, weapRaise:0, landDip:0, fovAdj:0, deaths:0,
         cash:0, lastHurtT:0, arsenal:null, dropping:false, gulag:null, gulagUsed:false, selfRevive:false, buyOpen:false, zoneStage:0, zonePhase:'hold', zoneCx:0, zoneCz:0, zoneNCx:0, zoneNCz:0, zoneNR:0, zoneT:0, medT:0 };
@@ -6427,6 +6427,7 @@
       var iyB=el('invYBtn'); if(iyB) iyB.addEventListener('click', function(){ G.invY=!G.invY; iyB.textContent='INVERT LOOK Y: '+(G.invY?'ON':'OFF'); saveProgress(); });
       var rmB=el('rmBtn'); if(rmB){ rmB.textContent='REDUCED MOTION: '+(reduced?'ON':'OFF'); rmB.addEventListener('click', function(){ reduced=!reduced; rmB.textContent='REDUCED MOTION: '+(reduced?'ON':'OFF'); saveProgress(); }); }
       var dnB=el('dnBtn'); if(dnB){ dnB.textContent='DAMAGE NUMBERS: '+(G.dmgNums!==false?'ON':'OFF'); dnB.addEventListener('click', function(){ G.dmgNums=G.dmgNums===false; dnB.textContent='DAMAGE NUMBERS: '+(G.dmgNums?'ON':'OFF'); saveProgress(); }); }
+      var afB=el('afBtn'); if(afB){ afB.textContent='AUTO FIRE: '+(G.autoFire?'ON':'OFF'); afB.addEventListener('click', function(){ G.autoFire=!G.autoFire; afB.textContent='AUTO FIRE: '+(G.autoFire?'ON':'OFF'); saveProgress(); }); }
       var fpsBoxOn=false, fpsBox=el('fpsBox'), fpsBoxT=0, framePrev=0, ftBuf=[];
       var fb2=el('fpsBtn'); if(fb2) fb2.addEventListener('click', function(){ fpsBoxOn=!fpsBoxOn; if(fpsBox) fpsBox.style.display=fpsBoxOn?'block':'none'; fb2.textContent='FPS OVERLAY: '+(fpsBoxOn?'ON':'OFF'); });
       // phones: request fullscreen + lock landscape from the deploy gesture (iOS falls back to the rotate overlay)
@@ -7248,6 +7249,8 @@
         // firing
         if(G.sprintOut>0) G.sprintOut-=dt;
         if(G.firing && G.respawnT<=0 && G.countdown<=0 && G.meleeT<=0 && G.cookT<=0 && !G.spect && !G.downed) playerShoot(now*1000);
+        if(G.autoFire && !G.firing && G.respawnT<=0 && G.countdown<=0 && G.prematch<=0 && G.meleeT<=0 && G.cookT<=0 && !G.spect && !G.downed && !G.buyOpen){
+          G._afT=(G._afT||0)-dt; if(G._afT<=0){ G._afT=0.09; camera.getWorldPosition(_v1); camera.getWorldDirection(_v2); var _ah=botHitTest(_v1,_v2); if(_ah.bot){ G.shotLatch=false; playerShoot(now*1000); } } } // crosshair on a hostile pulls the trigger — shotLatch reset makes semi-autos cycle
         if(G.mp&&NET.open&&now-(NET.sendT||0)>0.083){ NET.sendT=now;
           if(now-(NET.pingT||0)>4000){ NET.pingT=now; NET.send({t:'ping',t0:Date.now()}); }
           NET.send({t:'s',p:[+player.pos.x.toFixed(2),+(player.y||0).toFixed(2),+player.pos.z.toFixed(2)],yaw:+player.yaw.toFixed(3),pitch:+player.pitch.toFixed(2),hp:Math.max(0,player.hp|0),pp:G.spawnProt>0?1:0,dn:G.downed?1:0}); // pp = spawn protection — remote rigs draw the shield shimmer; dn = DBNO flag for mid-match joiners
@@ -7641,7 +7644,7 @@
           var S={v:1, savedAt:Date.now(),
             career:CAREER, lo:LO,
             pick:{mode:pickMode,map:pickMap,weap:pickWeap,diff:pickDiff},
-            settings:{sens:G.sens,autoAim:G.autoAim,muted:MUTED,qual:qualHigh,qp:qPreset,vol:{m:VOL.master,s:VOL.sfx,a:VOL.amb,mu:VOL.mus,v:VOL.vox},rs:G.rs||1,hudS:G.hudS||1,invY:!!G.invY,rm:!!reduced,dn:G.dmgNums!==false,tps:!!G.tps,tpsSh:G.tpsSh||1,tpsV:2},
+            settings:{sens:G.sens,autoAim:G.autoAim,muted:MUTED,qual:qualHigh,qp:qPreset,vol:{m:VOL.master,s:VOL.sfx,a:VOL.amb,mu:VOL.mus,v:VOL.vox},rs:G.rs||1,hudS:G.hudS||1,invY:!!G.invY,rm:!!reduced,dn:G.dmgNums!==false,af:!!G.autoFire,tps:!!G.tps,tpsSh:G.tpsSh||1,tpsV:2},
             acct:keepAcct?{name:ACCT.name,signedIn:ACCT.signedIn,provider:ACCT.provider,handle:ACCT.handle}:null,
             last:G.lastMatch||null,
             tutDone:TUT.rewarded};
@@ -7677,6 +7680,7 @@
           if(st.invY){ G.invY=true; var ib=el('invYBtn'); if(ib) ib.textContent='INVERT LOOK Y: ON'; }
           if(st.rm){ reduced=true; var rb2=el('rmBtn'); if(rb2) rb2.textContent='REDUCED MOTION: ON'; }
           if(st.dn===false){ G.dmgNums=false; var db2=el('dnBtn'); if(db2) db2.textContent='DAMAGE NUMBERS: OFF'; }
+          if(st.af){ G.autoFire=true; var af2=el('afBtn'); if(af2) af2.textContent='AUTO FIRE: ON'; }
           G.tps = st.tpsV===2 ? !!st.tps : true; setTpsBtn(); // default TPS — v2 migrates old saves once, explicit toggles stick after
           if(st.tpsSh) G.tpsSh=st.tpsSh;
           var pk=S.pick||{}, lo=S.lo||{};
