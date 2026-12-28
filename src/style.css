@@ -1301,6 +1301,8 @@
         font-size:13px;font-weight:900;letter-spacing:.24em;color:#ff6b4a;text-shadow:0 2px 10px rgba(0,0,0,.9);
         padding:6px 14px;border:1px solid rgba(255,107,74,.55);background:rgba(20,8,4,.6);animation:nwBlink .3s steps(2) infinite;}
       @keyframes nwBlink{50%{opacity:.35;}}
+      #nadeDir{position:absolute;left:50%;top:50%;width:96px;height:96px;margin:-48px 0 0 -48px;opacity:0;pointer-events:none;transition:opacity .15s;}
+      #nadeDir i{display:block;width:56px;height:16px;margin:0 auto;background:radial-gradient(ellipse at 50% 100%,rgba(255,160,60,.95),transparent 70%);clip-path:polygon(18% 100%,82% 100%,50% 0);filter:drop-shadow(0 0 6px rgba(255,140,40,.8));}
 
       /* ── v18: Modern Warfare design-language pass (interfaceingame reference) ──
          Angular chamfered panels, condensed DIN display type, key-cap chips,

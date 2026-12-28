@@ -232,6 +232,13 @@
         var f=ac.createBiquadFilter(); f.type='bandpass'; f.frequency.value=Math.min(2200,s.lpf); f.Q.value=2;
         var g=ac.createGain(); g.gain.setValueAtTime(0.05/(1+s.d*0.1),t); g.gain.exponentialRampToValueAtTime(0.001,t+0.04);
         src.connect(f); f.connect(g); g.connect(pan); src.start(t); src.stop(t+0.05); vOn(0.05); }
+      /* fuse hiss on a live hostile frag — high-passed noise, positional + occluded like the bounce tick */
+      function sFuse(x,z){ var ac=audio(); if(!ac||!vGate()) return; var s=spat(x,0.5,z); if(s.d>12) return; var t=ac.currentTime;
+        var pan=mkPan(s.pan); pan.connect(sfxOut());
+        var src=ac.createBufferSource(); src.buffer=noiseBuf(0.09);
+        var f=ac.createBiquadFilter(); f.type='highpass'; f.frequency.value=Math.min(5200,s.lpf*2.4);
+        var g=ac.createGain(); g.gain.setValueAtTime(0.03/(1+s.d*0.14),t); g.gain.exponentialRampToValueAtTime(0.001,t+0.09);
+        src.connect(f); f.connect(g); g.connect(pan); src.start(t); src.stop(t+0.1); vOn(0.1); }
       /* positional explosion — core blast + shockwave tail + debris ticks, occluded behind walls */
       function sBoomAt(pos,big){ var ac=audio(); if(!ac) return; var s=spat(pos.x,(pos.y||0)+0.6,pos.z); if(s.d>70) return;
         var t=ac.currentTime, pan=mkPan(s.pan); pan.connect(sfxOut());
@@ -3567,7 +3574,7 @@
         ammo:30, reserve:120, reloading:0, reloadDur:1.05, lastShot:0, firing:false, shake:0, ads:false, streak:0, bestStreak:0,
         weapon:'m4', wAmmo:{}, nades:2, uavT:0, airReady:false, uavUsed:false, mode:'tdm', map:'yard', teamKills:0, enemyKills:0, respawnT:0, stepT:0, domT:0, lastAttacker:null, lastAttackerName:'Hostile',
         bobT:0, spawnQueue:0, betweenT:0,
-        headshots:0, diff:'regular', sens:1, autoAim:touchOnly(), aimLock:null, paused:false, countdown:0, prematch:0, cdShown:-1,
+        headshots:0, diff:'regular', sens:1, autoAim:touchOnly(), aimLock:null, paused:false, countdown:0, prematch:0, cdShown:-1, dmgNums:true,
         crouch:false, eyeH:1.62, slideT:0, slideVx:0, slideVz:0,
         ggWins:12, hpPoints:0, hpIdx:0, hpTimer:30, hpTick:0, objT:0, zoneR:44, zoneTick:0, weapRaise:0, landDip:0, fovAdj:0, deaths:0,
         cash:0, lastHurtT:0, arsenal:null, dropping:false, gulag:null, gulagUsed:false, selfRevive:false, buyOpen:false, zoneStage:0, zonePhase:'hold', zoneCx:0, zoneCz:0, zoneNCx:0, zoneNCz:0, zoneNR:0, zoneT:0, medT:0 };
@@ -3594,7 +3601,7 @@
         while(feed.children.length>4) feed.removeChild(feed.firstChild);
       }
       function spawnDmgNum(amount, head){
-        var host=document.getElementById('dmgNums'); if(!host) return;
+        var host=document.getElementById('dmgNums'); if(!host||!G.dmgNums) return;
         var d=document.createElement('div'); d.className='dmgNum'+(head?' head':'');
         d.textContent=(head?'✕ ':'')+Math.round(amount);
         d.style.left=((Math.random()*36-18))+'px'; d.style.top=((-8-Math.random()*14))+'px';
@@ -3838,6 +3845,7 @@
         dropBotLoot(b); b._kitDrop=Math.random()<0.34; if(b._kitDrop) dropMedkitAt(b.pos.x,b.pos.z);
         if(G.mode==='ctf') ctfDropCarrier(b);
         G.kills++; G.heat=(G.heat||0)+1; if(G.mode!=='kc'&&G.mode!=='dom'&&G.mode!=='hardpoint'&&G.mode!=='ctf') G.teamKills++; G.streak++; G.bestStreak=Math.max(G.bestStreak,G.streak);
+        G.lastKC={x:b.pos.x,z:b.pos.z,t:performance.now()}; // every frag is killcam-eligible — a match-ending one becomes the FINAL KILL replay
         onStreak();
         // medals — multi-kill window, first blood, revenge, longshot
         var _nw=performance.now(), medal=null;
@@ -4209,15 +4217,19 @@
         propsBlast(pos,radius);
       }
       function updateNades(dt){
-        var _nw=document.getElementById('nadeWarn'), _mn=1e9;
+        var _nw=document.getElementById('nadeWarn'), _ndir=document.getElementById('nadeDir'), _mn=1e9, _mp=null, _mt=1e9;
         for(var i=nades.length-1;i>=0;i--){ var n=nades[i]; n.t-=dt; n.v.y-=14*dt; n.m.position.addScaledVector(n.v,dt);
           var nfy=floorAt(n.m.position.x,n.m.position.z,Math.max(0,n.m.position.y));
           if(n.m.position.y<nfy+0.12){ n.m.position.y=nfy+0.12; if(Math.abs(n.v.y)>1.6) sNadeTick(n.m.position.x,n.m.position.z); n.v.y*=-0.35; n.v.x*=0.7; n.v.z*=0.7; }
-          if(n.hostile){ var _hd=Math.hypot(player.pos.x-n.m.position.x,player.pos.z-n.m.position.z); if(_hd<_mn)_mn=_hd; }
+          if(n.hostile){ var _hd=Math.hypot(player.pos.x-n.m.position.x,player.pos.z-n.m.position.z); if(_hd<_mn){ _mn=_hd; _mp=n.m.position; _mt=n.t; } }
           if(n.t<=0){ if(n.stun){ stunBurst(n.m.position.clone()); if(G.mp&&NET.open) NET.send({t:'stn',x:+n.m.position.x.toFixed(1),y:+(n.m.position.y||1).toFixed(1),z:+n.m.position.z.toFixed(1)}); } // remotes replay the burst — on the sim host it blinds the REAL bots, not just rigs
           else if(n.smk){ smokeBloom(n.m.position.clone()); if(G.mp&&NET.open) NET.send({t:'smk',x:+n.m.position.x.toFixed(1),y:+(n.m.position.y||0.4).toFixed(1),z:+n.m.position.z.toFixed(1)}); } // the cloud must exist on the host or its sims see straight through it
           else explode(n.m.position.clone(),4.6,130,true); scene.remove(n.m); nades.splice(i,1); } }
-        if(_nw) _nw.style.display=(_mn<7&&G.state==='playing')?'block':'none';
+        var _nShow=(_mn<7&&G.state==='playing');
+        if(_nw) _nw.style.display=_nShow?'block':'none';
+        if(_ndir){ if(_nShow&&_mp){ var _na=Math.atan2(_mp.x-player.pos.x,_mp.z-player.pos.z), _nr=_na-player.yaw+Math.PI; _ndir.style.transform='rotate('+(-_nr*180/Math.PI+180)+'deg)'; _ndir.style.opacity='1'; } else _ndir.style.opacity='0'; } // amber arrow points at the live frag — same bearing math as dmgDir
+        if(_nShow&&_mp){ G._hissT=(G._hissT||0)-dt; if(G._hissT<=0){ sFuse(_mp.x,_mp.z); G._hissT=0.12+Math.max(0,_mt)*0.11; } } else G._hissT=0; // fuse hiss quickens as the timer burns down
+
         boomLight.intensity*=Math.pow(0.001,dt*2.5);
         // live smoke clouds churn out fresh puffs until they expire
         var _sNow=performance.now();
@@ -5671,7 +5683,7 @@
         NET.myBots={}; NET.botIdQ={0:[],1:[]}; NET.pendingFill=[0,0]; NET.killsBy={};
         var _psp=playerSpawnPos(); player.pos.set(_psp[0],0,_psp[1]); player.yaw=(MAPCFG[pickMap]&&MAPCFG[pickMap].face)||0; player.pitch=0; player.hp=maxHp(); player.y=0; player.vy=0; G.mvVx=G.mvVz=0;
         G.time=(pickMode==='ops'?600:180); G.score=0; G.kills=0; G.wave=0; G.shots=0; G.hits=0;
-        G.mode=pickMode; G.diff=pickDiff; G.hardcore=pickHC; G.weapon='m4'; G.wAmmo={}; MAG=30; buildGun('m4'); G.ammo=curMag(); G.reserve=(pickMode==='practice'?9999:Math.round(WEAPONS.m4.reserve*(LO.perk==='scav'?1.5:1)*(LO.nade==='frag3'?0.75:1))); G.reloading=0; G.nades=(LO.nade==='frag3'?3:(LO.nade==='mix'||LO.nade==='smk')?1:2); G.stuns=(LO.nade==='mix'?2:0); G.smokes=(LO.nade==='smk'?2:0); G.uavT=0; G.airReady=false; G.uavUsed=false; G.heliT=0; G.heliUsed=false; G.empT=0; G.empUsed=false; G.pingPt=null; G.pingCd=0; smokeClouds.length=0; G.teamKills=0; G.enemyKills=0; G.respawnT=0; G.shotLatch=false; G.combo=0; G.comboT=0; G.flashT=0; G.promotedLv=lvlOf(CAREER.xp);
+        G.mode=pickMode; G.diff=pickDiff; G.hardcore=pickHC; G.weapon='m4'; G.wAmmo={}; MAG=30; buildGun('m4'); G.ammo=curMag(); G.reserve=(pickMode==='practice'?9999:Math.round(WEAPONS.m4.reserve*(LO.perk==='scav'?1.5:1)*(LO.nade==='frag3'?0.75:1))); G.reloading=0; G.nades=(LO.nade==='frag3'?3:(LO.nade==='mix'||LO.nade==='smk')?1:2); G.stuns=(LO.nade==='mix'?2:0); G.smokes=(LO.nade==='smk'?2:0); G.uavT=0; G.airReady=false; G.uavUsed=false; G.heliT=0; G.heliUsed=false; G.empT=0; G.empUsed=false; G.pingPt=null; G.pingCd=0; G.slowmoT=0; G._pendEnd=null; smokeClouds.length=0; G.teamKills=0; G.enemyKills=0; G.respawnT=0; G.shotLatch=false; G.combo=0; G.comboT=0; G.flashT=0; G.promotedLv=lvlOf(CAREER.xp);
         G.spect=false; G.spectBot=null; spectTag(false); G.downed=false; G.bleedT=0; G.revT=0; G._revHold=false; bleedHud(false); G.msnGrade=null; G.tgtHits=0; G.ops=(pickMode==='ops'?(pickOps||'holdline'):null); G.mp=!!(NET.wantMp&&NET.open);
         player.armor=0; player.plates=0; player.kits=0; G.medT=0; G.cash=0; G.lastHurtT=0; G.dropping=false; G.gulag=null; G.gulagUsed=false; G.selfRevive=false; G.buyOpen=false; clearRoyaleExtras();
         G.fireT=0; G.cycleT=0; G.mantleT=0; G.mantleToY=0; G.lean=0; G.airVx=0; G.airVz=0; G.inspT=0; G.meleeT=0; G.cookT=0; G.throwT=0; G.tacT=0; G.tacB=0; G.adsB=0; G.flourT=0.9; G.camRoll=0; G.drawn={m4:true}; VMO.px=VMO.py=VMO.pz=VMO.rx=VMO.ry=VMO.rz=0;
@@ -6088,10 +6100,11 @@
         else { opTurn(B.Head,side,0.55); opTurn(B.Spine02,side,0.18); }
       }
       function endGame(won){
+        G._pendEnd=null; G.slowmoT=0;
         G.state='over'; G.firing=false; G.paused=false; G.spect=false; spectTag(false); G.downed=false; G.bleedT=0; G.revT=0; G._revHold=false; bleedHud(false); G.prematch=0; hidePm(); var _ptm=document.getElementById('pmTimer'); if(_ptm) _ptm.style.display='none';
         if(G.mp) NET.send({t:'end'}); // when everyone reports done, the relay lobbies the room again
         setMusic(null); ambXStop();
-        var _nw8=document.getElementById('nadeWarn'); if(_nw8) _nw8.style.display='none';
+        var _nw8=document.getElementById('nadeWarn'); if(_nw8) _nw8.style.display='none'; var _nd8=document.getElementById('nadeDir'); if(_nd8) _nd8.style.opacity='0';
         sSting(won);
         G.gulag=null; G.dropping=false; if(G.buyOpen) closeBuyMenu();
         document.body.classList.remove('lowhp','inMatch');
@@ -6117,6 +6130,12 @@
         if(won){ sBeep(523,0.14,0.12,'triangle'); setTimeout(function(){ sBeep(784,0.2,0.12,'triangle'); },150); }
         else sBeep(160,0.5,0.14,'sawtooth');
       }
+      var _endGameReal=endGame;
+      endGame=function(won){
+        if(G._pendEnd!=null) return; // an end is already slow-moing toward the horn — first call wins
+        if(G.mp||reduced||G.state!=='playing'){ _endGameReal(won); return; } // MP guests stay on relay time; reduced-motion skips the effect entirely
+        G._pendEnd=won; G.slowmoT=1.15; // the deciding exchange plays out at 0.3x before the horn + killcam
+      };
 
       // Lobby pickers
       function wirePick(id, fn){ var box=el(id); if(!box) return; box.addEventListener('click', function(e){ var b=e.target.closest('button'); if(!b) return; var sib=box.querySelectorAll('button'); for(var i=0;i<sib.length;i++) sib[i].classList.remove('on'); b.classList.add('on'); fn(b.getAttribute('data-v')); }); }
@@ -6407,6 +6426,7 @@
       var tpB=el('tpsBtn'); if(tpB){ setTpsBtn(); tpB.addEventListener('click', function(){ G.tps=!G.tps; setTpsBtn(); saveProgress(); }); }
       var iyB=el('invYBtn'); if(iyB) iyB.addEventListener('click', function(){ G.invY=!G.invY; iyB.textContent='INVERT LOOK Y: '+(G.invY?'ON':'OFF'); saveProgress(); });
       var rmB=el('rmBtn'); if(rmB){ rmB.textContent='REDUCED MOTION: '+(reduced?'ON':'OFF'); rmB.addEventListener('click', function(){ reduced=!reduced; rmB.textContent='REDUCED MOTION: '+(reduced?'ON':'OFF'); saveProgress(); }); }
+      var dnB=el('dnBtn'); if(dnB){ dnB.textContent='DAMAGE NUMBERS: '+(G.dmgNums!==false?'ON':'OFF'); dnB.addEventListener('click', function(){ G.dmgNums=G.dmgNums===false; dnB.textContent='DAMAGE NUMBERS: '+(G.dmgNums?'ON':'OFF'); saveProgress(); }); }
       var fpsBoxOn=false, fpsBox=el('fpsBox'), fpsBoxT=0, framePrev=0, ftBuf=[];
       var fb2=el('fpsBtn'); if(fb2) fb2.addEventListener('click', function(){ fpsBoxOn=!fpsBoxOn; if(fpsBox) fpsBox.style.display=fpsBoxOn?'block':'none'; fb2.textContent='FPS OVERLAY: '+(fpsBoxOn?'ON':'OFF'); });
       // phones: request fullscreen + lock landscape from the deploy gesture (iOS falls back to the rotate overlay)
@@ -6957,6 +6977,7 @@
           for(var i=bots.length-1;i>=0;i--){ if(updateBot(bots[i],0)){} }
           fxDecay(dt); return;
         }
+        if(G._pendEnd!=null){ G.slowmoT-=dt; if(G.slowmoT<=0){ var _pw2=G._pendEnd; G._pendEnd=null; _endGameReal(_pw2); return; } dt*=0.3; } // match-ending kill breathes in slow-mo, then the horn
         gun.visible=true;
         if(G.paused){ return; }
         // pre-match lobby — aerial orbit, class menu open, clock/bots/player frozen via countdown
@@ -7620,7 +7641,7 @@
           var S={v:1, savedAt:Date.now(),
             career:CAREER, lo:LO,
             pick:{mode:pickMode,map:pickMap,weap:pickWeap,diff:pickDiff},
-            settings:{sens:G.sens,autoAim:G.autoAim,muted:MUTED,qual:qualHigh,qp:qPreset,vol:{m:VOL.master,s:VOL.sfx,a:VOL.amb,mu:VOL.mus,v:VOL.vox},rs:G.rs||1,hudS:G.hudS||1,invY:!!G.invY,rm:!!reduced,tps:!!G.tps,tpsSh:G.tpsSh||1,tpsV:2},
+            settings:{sens:G.sens,autoAim:G.autoAim,muted:MUTED,qual:qualHigh,qp:qPreset,vol:{m:VOL.master,s:VOL.sfx,a:VOL.amb,mu:VOL.mus,v:VOL.vox},rs:G.rs||1,hudS:G.hudS||1,invY:!!G.invY,rm:!!reduced,dn:G.dmgNums!==false,tps:!!G.tps,tpsSh:G.tpsSh||1,tpsV:2},
             acct:keepAcct?{name:ACCT.name,signedIn:ACCT.signedIn,provider:ACCT.provider,handle:ACCT.handle}:null,
             last:G.lastMatch||null,
             tutDone:TUT.rewarded};
@@ -7655,6 +7676,7 @@
           if(st.hudS){ G.hudS=st.hudS; var hr=el('hudScale'); if(hr) hr.value=Math.round(st.hudS*100); var hv=el('hudScaleVal'); if(hv) hv.textContent=Math.round(st.hudS*100)+'%'; applyHudScale(); }
           if(st.invY){ G.invY=true; var ib=el('invYBtn'); if(ib) ib.textContent='INVERT LOOK Y: ON'; }
           if(st.rm){ reduced=true; var rb2=el('rmBtn'); if(rb2) rb2.textContent='REDUCED MOTION: ON'; }
+          if(st.dn===false){ G.dmgNums=false; var db2=el('dnBtn'); if(db2) db2.textContent='DAMAGE NUMBERS: OFF'; }
           G.tps = st.tpsV===2 ? !!st.tps : true; setTpsBtn(); // default TPS — v2 migrates old saves once, explicit toggles stick after
           if(st.tpsSh) G.tpsSh=st.tpsSh;
           var pk=S.pick||{}, lo=S.lo||{};
@@ -7753,6 +7775,7 @@
             window.__netJoin=function(){ netJoin(); };
             window.__wipeProbe=function(){ var _dp=null; for(var _dk in NET.remotes){ var _dr=NET.remotes[_dk]; if(_dr.down&&!_dr.dead){ _dp=[+_dr.pos.x.toFixed(1),+_dr.pos.z.toFixed(1)]; break; } } return {mode:NET.mode,mp:!!G.mp,host:mpIsHost(),hp:player.hp,spect:!!G.spect,downed:!!G.downed,bleed:+(G.bleedT||0).toFixed(1),state:G.state,paused:!!G.paused,respawnT:G.respawnT,wipeT:G._wipeT||0,dpos:_dp,roster:NET.roster.map(function(p){return p.id}),rdead:NET.roster.map(function(p){var r=NET.remotes[p.id];return p.id+':'+(r?(r.dead?'dead':r.down?'down':'alive'):'norig')})}; };
             window.__testTp=function(x,z){ player.pos.x=x; player.pos.z=z; }; // revive-range probes — walk without the nav headache
+            window.__testNade=function(x,z){ var _gm=new THREE.Mesh(nadeGeo,nadeMat); _gm.position.set(x,1.2,z); scene.add(_gm); nades.push({m:_gm,v:new THREE.Vector3(0,0,0),t:8,hostile:true}); return nades.length; }; // threat-indicator probes — park a live hostile frag anywhere
             window.__testKey=function(c,on){ keys[c]=!!on; };
             window.__testTime=function(t){ G.time=t; }; // match-end probes — jump the clock without waiting it out
             window.__testCap=function(n){ G.teamKills=n; }; // score-cap probes — park one frag from the limit
@@ -7764,7 +7787,7 @@
               var _ht=botHitTest(_o,_d);
               playerShoot(performance.now()+1000);
               return {rayHit:!!_ht.bot,rayHead:!!_ht.head,rayDist:+_ht.dist.toFixed(1),rig:[+b.pos.x.toFixed(1),+b.pos.z.toFixed(1)],rigHp:b.hp,myHp:player.hp,spawnProtB:null}; };
-            window.__mpProbe=function(){ return {hp:player.hp,prot:G.spawnProt,respawnT:G.respawnT,state:G.state}; };
+            window.__mpProbe=function(){ return {hp:player.hp,prot:G.spawnProt,respawnT:G.respawnT,state:G.state,pend:G._pendEnd==null?null:!!G._pendEnd,slow:+(G.slowmoT||0).toFixed(2),kc:+(G.killcamT||0).toFixed(1)}; };
             window.__spawnProbe=function(n){ var out=[]; for(var i=0;i<(n||6);i++){ var p=playerRespawnPos(); out.push([Math.round(p[0]),Math.round(p[1])]); } return out; }; // N hypothetical respawns — recency fade should make them differ
             window.__testHeli=function(){ G.heliT=42; G.heliUsed=true; };
             window.__testWeap=function(k){ try{ switchWeapon(k,true); }catch(e){} };
