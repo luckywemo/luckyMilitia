@@ -3574,7 +3574,7 @@
         ammo:30, reserve:120, reloading:0, reloadDur:1.05, lastShot:0, firing:false, shake:0, ads:false, streak:0, bestStreak:0,
         weapon:'m4', wAmmo:{}, nades:2, uavT:0, airReady:false, uavUsed:false, mode:'tdm', map:'yard', teamKills:0, enemyKills:0, respawnT:0, stepT:0, domT:0, lastAttacker:null, lastAttackerName:'Hostile',
         bobT:0, spawnQueue:0, betweenT:0,
-        headshots:0, diff:'regular', sens:1, autoAim:touchOnly(), autoFire:false, aimLock:null, paused:false, countdown:0, prematch:0, cdShown:-1, dmgNums:true,
+        headshots:0, diff:'regular', sens:1, autoAim:touchOnly(), autoFire:false, gyro:false, aimLock:null, paused:false, countdown:0, prematch:0, cdShown:-1, dmgNums:true,
         crouch:false, eyeH:1.62, slideT:0, slideVx:0, slideVz:0,
         ggWins:12, hpPoints:0, hpIdx:0, hpTimer:30, hpTick:0, objT:0, zoneR:44, zoneTick:0, weapRaise:0, landDip:0, fovAdj:0, deaths:0,
         cash:0, lastHurtT:0, arsenal:null, dropping:false, gulag:null, gulagUsed:false, selfRevive:false, buyOpen:false, zoneStage:0, zonePhase:'hold', zoneCx:0, zoneCz:0, zoneNCx:0, zoneNCz:0, zoneNR:0, zoneT:0, medT:0 };
@@ -3815,7 +3815,8 @@
             if(!hit.bot.np && hit.bot.hp<=0 && !hit.bot.dead) killBot(hit.bot, hit.head);
           } else if(hit.dist<60){ burstSparks(hit.point, 0xcfc4a8, 3); sImpact(hit.point.x,hit.point.y,hit.point.z,hit.obj); if(hit.obj && hit.obj.userData.destr) hitProp(hit.obj.userData.destr, w.dmg, hit.point); else addDecal(hit.point); }
         }
-        if(anyHit){ hitmark.classList.remove('pop','kill','head'); void hitmark.offsetWidth; hitmark.classList.add('pop'); if(anyHead) hitmark.classList.add('head'); if(!bots.some(function(b){return !b.dead && b.hp<=0;})){ if(anyHead) sHead(); else sHit(); }
+        if(anyHit){ try{ if(navigator.vibrate) navigator.vibrate(anyHead?16:8); }catch(e2){}
+          hitmark.classList.remove('pop','kill','head'); void hitmark.offsetWidth; hitmark.classList.add('pop'); if(anyHead) hitmark.classList.add('head'); if(!bots.some(function(b){return !b.dead && b.hp<=0;})){ if(anyHead) sHead(); else sHit(); }
           G.combo=(G.combo||0)+1; G.comboT=1.8;
           var ct=document.getElementById('comboTag'); if(ct && G.combo>=2){ document.getElementById('comboNum').textContent='×'+G.combo; ct.classList.add('on'); } }
         else G.combo=0;
@@ -3869,6 +3870,7 @@
         var st=document.getElementById('streakTag');
         if(st){ if(G.streak>=3){ st.style.display='block'; document.getElementById('streakNum').textContent=G.streak; } }
         sKill();
+        try{ if(navigator.vibrate) navigator.vibrate(30); }catch(e2){}
         hitmark.classList.add('kill');
         killfeed('You <b>▸ '+curW().name+' ▸</b> <em>'+(b.name||'Hostile')+'</em>'+(head?' · HEADSHOT':''));
         feedMsg((head?'<b>HEADSHOT</b> +150':'Elimination <b>+100</b>')+' &nbsp;·&nbsp; '+G.kills+' total');
@@ -6126,7 +6128,8 @@
         if(won&&(G.diff||pickDiff)==='hardened'){ try{ localStorage.setItem('LM_HARD_CLEAR','1'); }catch(e){} markHardened(); el('endSub').textContent+=' Cleared on HARDENED.'; }
         var kcOn=!!(G.lastKC && performance.now()-G.lastKC.t<3500 && G.mode!=='waves');
         G.killcamT=kcOn?2.8:0; G.killcamEnd=performance.now()+2800; if(kcOn) showKillcamBanner(true);
-        setTimeout(function(){ if(G.state!=='over') return; G.killcamT=0; showKillcamBanner(false); stagePodium(won); el('endOverlay').style.display='flex'; el('endCard').style.display='block'; }, kcOn?2800:0);
+        G._kcStage=function(){ if(G.state!=='over') return; G._kcStage=null; G.killcamT=0; showKillcamBanner(false); stagePodium(won); el('endOverlay').style.display='flex'; el('endCard').style.display='block'; };
+        G._kcTO=setTimeout(G._kcStage, kcOn?2800:0);
         if(won){ sBeep(523,0.14,0.12,'triangle'); setTimeout(function(){ sBeep(784,0.2,0.12,'triangle'); },150); }
         else sBeep(160,0.5,0.14,'sawtooth');
       }
@@ -6418,6 +6421,11 @@
       function setPx(){ var q=QDEF[qPreset]; var cap=Math.min(window.devicePixelRatio||1,q.cap); renderer.setPixelRatio(Math.max(0.6,cap)*(typeof perfScale!=='undefined'?perfScale:1)*(G.rs||1)); }
       function wireVol(id,key){ var s=el(id); if(!s) return; s.addEventListener('input', function(){ VOL[key]=s.value/100; var t=el(id+'Val'); if(t) t.textContent=s.value+'%'; applyVol(); saveProgress(); }); }
       wireVol('volMaster','master'); wireVol('volSfx','sfx'); wireVol('volAmb','amb'); wireVol('volMus','mus'); wireVol('volVox','vox');
+      var pSens=el('pauseSens'); if(pSens){ pSens.value=Math.round(G.sens*100); pSens.addEventListener('input', function(){ G.sens=pSens.value/100; var sv=el('sensVal'); if(sv) sv.textContent=pSens.value+'%'; var sr=el('sensRange'); if(sr) sr.value=pSens.value; saveProgress(); }); }
+      var pVol=el('pauseVol'); if(pVol){ pVol.value=Math.round(VOL.master*100); pVol.addEventListener('input', function(){ VOL.master=pVol.value/100; applyVol(); var mr=el('volMaster'), mt=el('volMasterVal'); if(mr) mr.value=pVol.value; if(mt) mt.textContent=pVol.value+'%'; saveProgress(); }); }
+      var pSensV=el('pauseSensVal'), pVolV=el('pauseVolVal'); // live % labels on the pause sliders
+      if(pSens&&pSensV) pSens.addEventListener('input', function(){ pSensV.textContent=pSens.value+'%'; });
+      if(pVol&&pVolV) pVol.addEventListener('input', function(){ pVolV.textContent=pVol.value+'%'; });
       var rsR=el('rsRange'); if(rsR) rsR.addEventListener('input', function(){ G.rs=rsR.value/100; var v=el('rsVal'); if(v) v.textContent=rsR.value+'%'; setPx(); saveProgress(); });
       function applyHudScale(){ var hud=el('hud'); if(hud) hud.style.zoom=G.hudS||1; }
       var hsR=el('hudScale'); if(hsR) hsR.addEventListener('input', function(){ G.hudS=hsR.value/100; applyHudScale(); var t=el('hudScaleVal'); if(t) t.textContent=hsR.value+'%'; saveProgress(); });
@@ -6428,6 +6436,9 @@
       var rmB=el('rmBtn'); if(rmB){ rmB.textContent='REDUCED MOTION: '+(reduced?'ON':'OFF'); rmB.addEventListener('click', function(){ reduced=!reduced; rmB.textContent='REDUCED MOTION: '+(reduced?'ON':'OFF'); saveProgress(); }); }
       var dnB=el('dnBtn'); if(dnB){ dnB.textContent='DAMAGE NUMBERS: '+(G.dmgNums!==false?'ON':'OFF'); dnB.addEventListener('click', function(){ G.dmgNums=G.dmgNums===false; dnB.textContent='DAMAGE NUMBERS: '+(G.dmgNums?'ON':'OFF'); saveProgress(); }); }
       var afB=el('afBtn'); if(afB){ afB.textContent='AUTO FIRE: '+(G.autoFire?'ON':'OFF'); afB.addEventListener('click', function(){ G.autoFire=!G.autoFire; afB.textContent='AUTO FIRE: '+(G.autoFire?'ON':'OFF'); saveProgress(); }); }
+      var gyB=el('gyroBtn'); if(gyB){ gyB.textContent='GYRO AIM: '+(G.gyro?'ON':'OFF'); gyB.addEventListener('click', function(){ G.gyro=!G.gyro;
+        if(G.gyro && typeof DeviceOrientationEvent!=='undefined' && DeviceOrientationEvent.requestPermission){ DeviceOrientationEvent.requestPermission().then(function(r){ if(r!=='granted'){ G.gyro=false; gyB.textContent='GYRO AIM: OFF'; } }).catch(function(){ G.gyro=false; gyB.textContent='GYRO AIM: OFF'; }); } // iOS needs a gesture-gated permission ask — the toggle click is the gesture
+        gyB.textContent='GYRO AIM: '+(G.gyro?'ON':'OFF'); saveProgress(); }); }
       var fpsBoxOn=false, fpsBox=el('fpsBox'), fpsBoxT=0, framePrev=0, ftBuf=[];
       var fb2=el('fpsBtn'); if(fb2) fb2.addEventListener('click', function(){ fpsBoxOn=!fpsBoxOn; if(fpsBox) fpsBox.style.display=fpsBoxOn?'block':'none'; fb2.textContent='FPS OVERLAY: '+(fpsBoxOn?'ON':'OFF'); });
       // phones: request fullscreen + lock landscape from the deploy gesture (iOS falls back to the rotate overlay)
@@ -6807,6 +6818,9 @@
       }
       function setBoard(open){ boardOpen=open; var o=document.getElementById('scoreOverlay'); if(o) o.style.display=open?'flex':'none'; if(open) renderBoard(); }
       document.addEventListener('keydown', function(e){ if(e.code==='Tab'){ e.preventDefault(); if(G.state==='playing') setBoard(true); } });
+      function endKcSkip(){ if(G.state==='over' && G.killcamT>0 && G._kcStage){ clearTimeout(G._kcTO); G._kcStage(); } } // FINAL KILLCAM is skippable — any input jumps to the podium
+      document.addEventListener('keydown', endKcSkip);
+      document.addEventListener('pointerdown', endKcSkip);
       document.addEventListener('keyup', function(e){ if(e.code==='Tab') setBoard(false); });
       var _ob=document.getElementById('onlineBadges'); if(_ob) _ob.addEventListener('click', function(e){
         var lb=e.target.closest('.liveBtn'); if(lb){ var act=lb.getAttribute('data-act');
@@ -6903,7 +6917,7 @@
         try{
           perfFrames++;
           if(nowMs-perfT>4000){ var fps=perfFrames/((nowMs-perfT)/1000); perfFrames=0; perfT=nowMs;
-            if(fps<42 && perfScale>0.6){ perfScale=Math.max(0.6,perfScale-0.2); setPx(); }
+            if(fps<42 && perfScale>0.6){ perfScale=Math.max(0.6,perfScale-0.2); setPx(); lmToast('LOW FPS — GRAPHICS AUTO-LOWERED ('+Math.round(perfScale*100)+'%)'); }
             else if(fps>57 && perfScale<1){ perfScale=Math.min(1,perfScale+0.2); setPx(); } }
           var now=nowMs/1000;
           var dt=Math.min(0.05,(nowMs-last)/1000); last=nowMs;
@@ -7249,6 +7263,11 @@
         // firing
         if(G.sprintOut>0) G.sprintOut-=dt;
         if(G.firing && G.respawnT<=0 && G.countdown<=0 && G.meleeT<=0 && G.cookT<=0 && !G.spect && !G.downed) playerShoot(now*1000);
+        if(!TUT.rewarded && !G.mp && !G.spect){ // first-use nudges for boot-camp skippers — each fires once per profile, then never again
+          if(G.ammo<=6&&G.ammo>0&&G.reloading<=0) hintOnce('rl','LOW ON AMMO — '+(isTouch?'TAP RELOAD':'PRESS R'));
+          if(sprint&&moving){ G._sprintAcc=(G._sprintAcc||0)+dt; if(G._sprintAcc>2.5) hintOnce('sl','AT FULL SPRINT — '+(isTouch?'TAP SLIDE':'TAP C')+' TO SLIDE'); } else G._sprintAcc=0;
+          if(G.kills>=1&&(G.nades||0)>0) hintOnce('fg','G THROWS A FRAG — ARC IT OVER COVER');
+        }
         if(G.autoFire && !G.firing && G.respawnT<=0 && G.countdown<=0 && G.prematch<=0 && G.meleeT<=0 && G.cookT<=0 && !G.spect && !G.downed && !G.buyOpen){
           G._afT=(G._afT||0)-dt; if(G._afT<=0){ G._afT=0.09; camera.getWorldPosition(_v1); camera.getWorldDirection(_v2); var _ah=botHitTest(_v1,_v2); if(_ah.bot){ G.shotLatch=false; playerShoot(now*1000); } } } // crosshair on a hostile pulls the trigger — shotLatch reset makes semi-autos cycle
         if(G.mp&&NET.open&&now-(NET.sendT||0)>0.083){ NET.sendT=now;
@@ -7299,6 +7318,21 @@
       function playerName(){ return ACCT.name||'Luckywemo'; }
       var toastT=null;
       function lmToast(msg){ var t=el('lmToast'); if(!t) return; t.textContent=msg; t.style.display='block'; clearTimeout(toastT); toastT=setTimeout(function(){ t.style.display='none'; },3600); }
+      function hintOnce(id,msg){ G._hintsDone=G._hintsDone||{}; if(G._hintsDone[id]) return; G._hintsDone[id]=1; lmToast(msg); saveProgress(); }
+      var _gyPrev=null;
+      window.addEventListener('deviceorientation', function(e){
+        if(!G.gyro||G.state!=='playing'||G.paused||G.respawnT>0||G.spect){ _gyPrev=null; return; }
+        if(e.alpha==null){ _gyPrev=null; return; }
+        if(_gyPrev){
+          var _ao=(window.screen&&screen.orientation&&screen.orientation.angle!=null)?screen.orientation.angle:(window.orientation||0);
+          var dA=(e.alpha-_gyPrev.a+540)%360-180, dB=e.beta-_gyPrev.b, dG=e.gamma-_gyPrev.g;
+          var s=0.0045; // aim rad per degree of tilt delta — delta mode needs no compass baseline
+          if(_ao===90){ player.yaw+=dB*s; player.pitch=Math.max(-1.5,Math.min(1.5,player.pitch+dG*s)); }
+          else if(_ao===-90||_ao===270){ player.yaw-=dB*s; player.pitch=Math.max(-1.5,Math.min(1.5,player.pitch-dG*s)); }
+          else { player.yaw-=dA*s; player.pitch=Math.max(-1.5,Math.min(1.5,player.pitch+dB*s)); }
+        }
+        _gyPrev={a:e.alpha,b:e.beta,g:e.gamma};
+      }, true);
       function applyIdentity(){
         var nm=playerName();
         var set=function(id,txt){ var e=document.getElementById(id); if(e) e.textContent=txt; };
@@ -7644,10 +7678,10 @@
           var S={v:1, savedAt:Date.now(),
             career:CAREER, lo:LO,
             pick:{mode:pickMode,map:pickMap,weap:pickWeap,diff:pickDiff},
-            settings:{sens:G.sens,autoAim:G.autoAim,muted:MUTED,qual:qualHigh,qp:qPreset,vol:{m:VOL.master,s:VOL.sfx,a:VOL.amb,mu:VOL.mus,v:VOL.vox},rs:G.rs||1,hudS:G.hudS||1,invY:!!G.invY,rm:!!reduced,dn:G.dmgNums!==false,af:!!G.autoFire,tps:!!G.tps,tpsSh:G.tpsSh||1,tpsV:2},
+            settings:{sens:G.sens,autoAim:G.autoAim,muted:MUTED,qual:qualHigh,qp:qPreset,vol:{m:VOL.master,s:VOL.sfx,a:VOL.amb,mu:VOL.mus,v:VOL.vox},rs:G.rs||1,hudS:G.hudS||1,invY:!!G.invY,rm:!!reduced,dn:G.dmgNums!==false,af:!!G.autoFire,gy:!!G.gyro,tps:!!G.tps,tpsSh:G.tpsSh||1,tpsV:2},
             acct:keepAcct?{name:ACCT.name,signedIn:ACCT.signedIn,provider:ACCT.provider,handle:ACCT.handle}:null,
             last:G.lastMatch||null,
-            tutDone:TUT.rewarded};
+            tutDone:TUT.rewarded, hints:G._hintsDone||{}};
           localStorage.setItem(SAVE_KEY, JSON.stringify(S));
           apiPush(S);
         }catch(e){}
@@ -7667,6 +7701,7 @@
         try{
           if(S.career) for(var ck in S.career) CAREER[ck]=S.career[ck];
           if(S.tutDone) TUT.rewarded=true;
+          if(S.hints) G._hintsDone=S.hints;
           var st=S.settings||{};
           if(st.sens){ G.sens=st.sens; var sr=el('sensRange'); if(sr) sr.value=Math.round(st.sens*100); var sv=el('sensVal'); if(sv) sv.textContent=Math.round(st.sens*100)+'%'; }
           if(typeof st.autoAim==='boolean'){ G.autoAim=st.autoAim; var ab2=el('aaBtn'); if(ab2) ab2.textContent='AUTO AIM: '+(G.autoAim?'ON':'OFF'); }
@@ -7681,6 +7716,7 @@
           if(st.rm){ reduced=true; var rb2=el('rmBtn'); if(rb2) rb2.textContent='REDUCED MOTION: ON'; }
           if(st.dn===false){ G.dmgNums=false; var db2=el('dnBtn'); if(db2) db2.textContent='DAMAGE NUMBERS: OFF'; }
           if(st.af){ G.autoFire=true; var af2=el('afBtn'); if(af2) af2.textContent='AUTO FIRE: ON'; }
+          if(st.gy){ G.gyro=true; var gy2=el('gyroBtn'); if(gy2) gy2.textContent='GYRO AIM: ON'; }
           G.tps = st.tpsV===2 ? !!st.tps : true; setTpsBtn(); // default TPS — v2 migrates old saves once, explicit toggles stick after
           if(st.tpsSh) G.tpsSh=st.tpsSh;
           var pk=S.pick||{}, lo=S.lo||{};

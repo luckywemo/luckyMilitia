@@ -347,6 +347,7 @@
               <button id="rmBtn" type="button">REDUCED MOTION: OFF</button>
               <button id="dnBtn" type="button">DAMAGE NUMBERS: ON</button>
               <button id="afBtn" type="button">AUTO FIRE: OFF</button>
+              <button id="gyroBtn" type="button">GYRO AIM: OFF</button>
               <div>Mouse moves your gun target — click the game once to capture the mouse, then move it to aim. AUTO AIM locks your crosshair onto the nearest hostile in front of you while you fire or ADS, snaps on when you aim down sights, and bends shots that pass close. Turn it off here for pure manual aim.</div>
               <div>WASD move · Mouse aim · Click fire · RMB ADS · R reload · Shift sprint · Space jump · C crouch/slide · G frag · X airstrike · T camera · Tab scoreboard · P pause · M mute</div>
             </div></section>
@@ -452,6 +453,10 @@
         <div style="font-size:11px;letter-spacing:.28em;font-weight:900;color:var(--accent)">LUCKYMILITIA · MATCH PAUSED</div>
         <h1>PAUSED</h1>
         <p class="sub" id="pauseSub">Take a breath. The clock is stopped.</p>
+        <div style="margin:6px 0 14px;text-align:left;">
+          <label style="display:block;font-size:11px;letter-spacing:.14em;font-weight:800;color:var(--dim);margin-bottom:6px;">AIM SENSITIVITY &nbsp;<input type="range" id="pauseSens" min="50" max="160" value="100" style="width:100%;"> <span id="pauseSensVal">100%</span></label>
+          <label style="display:block;font-size:11px;letter-spacing:.14em;font-weight:800;color:var(--dim);">MASTER VOLUME &nbsp;<input type="range" id="pauseVol" min="0" max="100" value="100" style="width:100%;"> <span id="pauseVolVal">100%</span></label>
+        </div>
         <button class="bigBtn" id="resumeBtn">▶ &nbsp;RESUME</button>
         <button class="ghostBtn" id="restartBtn">↻ &nbsp;RESTART MATCH</button>
         <button class="ghostBtn" id="quitBtn">CHANGE MODE / MAP / LOADOUT</button>
